@@ -62,7 +62,7 @@ public sealed class CalibrationViewModel : INotifyPropertyChanged
 
     private void Capture()
     {
-        var snapshot = getLive() ?? throw new InvalidOperationException("请关闭向导并连接 ACC 实时驾驶；演示、回放或已停止的数据源不能校准。");
+        var snapshot = getLive() ?? throw new InvalidOperationException("请关闭向导并连接 ACC 实时驾驶后采集样本。");
         var next = CalibrationCapture.Freeze(snapshot, DateTimeOffset.UtcNow);
         capture = next;
         draft ??= new(next);

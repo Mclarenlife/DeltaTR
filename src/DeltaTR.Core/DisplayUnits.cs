@@ -3,6 +3,10 @@ namespace DeltaTR.Core;
 /// <summary>Convert a snapshot for the dashboard and radio. The adapter and calibration keep native measurements.</summary>
 public static class DisplayUnits
 {
+    // Display readers never mutate published frames. ForDisplay still provides a detached field map.
+    public static RaceSnapshot? ForReading(RaceSnapshot? source, bool imperial) =>
+        imperial ? ForDisplay(source, true) : source;
+
     public static RaceSnapshot? ForDisplay(RaceSnapshot? source, bool imperial)
     {
         if (source is null) return null;

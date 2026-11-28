@@ -129,7 +129,11 @@ internal sealed class BroadcastState
         {
             var grid = active.Select(c => new RaceCar(c.Car.Id, c.Car.Position, Number(c.Car.Id), c.Time,
                 c.Car.Speed, false, c.Car.Spline is >= 0 and <= 1 ? c.Car.Laps + c.Car.Spline : null,
-                c.Car.Location is 2 or 3)).ToArray();
+                c.Car.Location is 2 or 3)
+            {
+                DriverName = entries.TryGetValue(c.Car.Id, out var entry) && c.Car.Driver < entry.Drivers.Length
+                    ? Name(entry.Drivers[c.Car.Driver]) : null
+            }).ToArray();
             // ACC broadcasting Race=10; Session=5, SessionOver=6, PostSession=7.
             traffic = new((int)playerId, grid, frame.Time, s.Type == 10 && s.Phase == 5, s.Type == 10 && s.Phase >= 6);
         }

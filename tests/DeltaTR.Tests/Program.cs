@@ -26,6 +26,13 @@ Test("MOZA / captured KS Pro stream marker, catalog, CRC and UTF-8 boundaries", 
 AsyncTest("MOZA / dedicated field, legacy client rejection, acknowledgements, stale messages and restart", MozaBridgeTests.Loopback);
 Test("MOZA / dedicated field installation, V1 migration, tamper refusal and interrupted recovery", MozaInstallationTests.Recovery);
 Test("MOZA / short press, hold threshold, release, disconnect and held-button suppression", ScreenInteractionTests.Gestures);
+Test("MOZA / double tap, delayed single, tap then hold, disconnect and AI display encoding", ScreenInteractionTests.DoubleTap);
+Test("Voice / explicit AI accepts free questions while retaining non-speech rejection", () =>
+{
+    Equal("我应该什么时候换成雨胎", DeltaTR.Voice.SenseVoiceSpeech.Select("我应该什么时候换成雨胎", "工程师", ["胎温多少"], true).Text);
+    Check(DeltaTR.Voice.SenseVoiceSpeech.Select("<|nospeech|>我应该什么时候换胎", "工程师", [], true).Text is null);
+    Check(DeltaTR.Voice.SenseVoiceSpeech.Select("我应该什么时候换成雨胎", "工程师", ["胎温多少"]).Text is null);
+});
 Test("MOZA / manual pinning, temporary alerts, return and dismissal", ScreenInteractionTests.Presentation);
 Test("MOZA / long Chinese answers preserve characters across bounded pages", () =>
 {
@@ -49,6 +56,29 @@ Test("MOZA / long Chinese answers preserve characters across bounded pages", () 
     var sample = new string('胎', 120);
     Equal(sample, string.Concat(DeltaTR.Hardware.Moza.WheelScreen.EncodeRows(new("reply", sample), TimeSpan.Zero).Select(r => r.Split('|', 3)[2])));
     Equal("offline|102|未连接游戏", DeltaTR.Hardware.Moza.WheelScreen.EncodeRows(new("offline", "未连接游戏"), TimeSpan.Zero)[0]);
+});
+Test("MOZA / switching appearance preserves state, pagination and UTF-8 payload", () =>
+{
+    var time = TimeSpan.FromSeconds(8);
+    var content = string.Concat(Enumerable.Repeat("距离前车1.7秒｜保持节奏🏁。", 25));
+    foreach (var state in new[] { "idle", "listen", "think", "reply", "offline" })
+    {
+        var message = new DeltaTR.Hardware.Moza.WheelMessage(state, content);
+        var original = DeltaTR.Hardware.Moza.WheelScreen.EncodeRows(message, time);
+        foreach (var (style, offset) in new[] { ("apex", 1), ("glass", 2), ("unknown", 0) })
+        {
+            var rows = DeltaTR.Hardware.Moza.WheelScreen.EncodeRows(message with { Style = style }, time);
+            for (int i = 0; i < original.Length; i++)
+            {
+                var before = original[i].Split('|', 3);
+                var after = rows[i].Split('|', 3);
+                Equal(before[0], after[0]);
+                Equal(int.Parse(before[1]) + offset, int.Parse(after[1]));
+                Equal(before[2], after[2]);
+                Check(Encoding.UTF8.GetByteCount(rows[i]) <= 127);
+            }
+        }
+    }
 });
 
 // Golden bytes are deliberately written at literal offsets, not offsets from the decoder under test.
@@ -313,7 +343,7 @@ Test("Query / milliseconds are converted to seconds", () =>
     Check(new TelemetryQueries().Answer("前车差多少", s, now).Text.Contains("1.84 秒"));
 });
 Test("Query / no substring match on negation", () => Check(!new TelemetryQueries().Answer("不要告诉我油量", SyntheticAdapter.Create(1, 0, now), now).HasVerifiedData));
-Test("Query / synthetic origin is always labeled", () => Check(new TelemetryQueries().Answer("胎压", SyntheticAdapter.Create(1, 0, now), now).Text.StartsWith("【演示数据】")));
+Test("Query / synthetic origin is always labeled", () => Check(new TelemetryQueries().Answer("胎压", SyntheticAdapter.Create(1, 0, now), now).Text.StartsWith("【测试数据】")));
 Test("Query / stale frame refused even when fields are valid", () => Check(!new TelemetryQueries().Answer("油量", SyntheticAdapter.Create(1, 0, now), now.AddSeconds(3)).HasVerifiedData));
 Test("Query / future timestamp refused", () => Check(!new TelemetryQueries().Answer("油量", SyntheticAdapter.Create(1, 0, now), now.AddSeconds(-1)).HasVerifiedData));
 Test("Query / any invalid wheel refuses full four-wheel answer", () =>

@@ -4,6 +4,7 @@
         <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Dark.xaml"/><ResourceDictionary Source="Themes/Shell.xaml"/><ResourceDictionary Source="Themes/Inputs.xaml"/></ResourceDictionary.MergedDictionaries>
         <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
         <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
+        <Style TargetType="RadioButton"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Cursor" Value="Hand"/></Style>
         <Style TargetType="CheckBox" BasedOn="{StaticResource PreferenceCheck}"/>
         <Style x:Key="EditorFrame" TargetType="Control">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -14,7 +15,7 @@
             <Setter Property="Template">
                 <Setter.Value><ControlTemplate TargetType="Control">
                     <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}"
-                            BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="{TemplateBinding Padding}">
                         <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
                     </Border>
                     <ControlTemplate.Triggers>

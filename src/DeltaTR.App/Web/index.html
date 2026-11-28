@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DeltaTR · 车队无线电</title>
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="radio.css">
+  <link rel="stylesheet" href="editors.css">
+  <link rel="stylesheet" href="settings.css">
+  <script type="module" src="shell.js"></script>
+</head>
+<body>
+  <div id="desktop" hidden>
+    <aside class="dock" aria-label="主导航">
+      <div class="game-pick">
+        <label for="game">模拟器</label>
+        <select id="game" aria-label="选择模拟器"></select>
+      </div>
+      <nav id="navigation" aria-label="工作区"></nav>
+      <div class="dock-bottom"><button type="button" id="theme" class="theme-switch"></button></div>
+    </aside>
+    <main class="stage" id="stage">
+      <section id="chooser" hidden aria-labelledby="chooseTitle">
+        <div class="choose-art"><div class="pattern-art" aria-hidden="true"></div>
+          <div class="choose-copy"><div class="app-ident">DeltaTR</div>
+            <h1 id="chooseTitle">选择模拟器</h1>
+            <p id="chooseHint">进入驾驶会话后，无线电将自动接收游戏遥测。</p>
+          </div>
+        </div>
+        <div id="game-cards" aria-label="可连接的游戏"></div>
+      </section>
+      <div id="work" hidden>
+        <header class="page-head"><h1 id="title"></h1></header>
+        <div id="page-slot"></div>
+      </div>
+    </main>
+  </div>
+  <div id="feedback" role="alert" hidden></div>
+</body>
+</html>

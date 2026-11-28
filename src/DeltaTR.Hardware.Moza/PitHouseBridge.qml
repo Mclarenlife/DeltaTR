@@ -11,16 +11,20 @@ property Timer deltaTrBridgeTimer: Timer {
     property bool ownsText: false
     property bool allowReset: true
     property bool confirmedVisible: false
+    property double replayUntil: 0
+    property int lastStyle: 0
     property var dashboardSwitch: null
     @@DASHBOARD_SWITCH@@
     function release() {
         if (dashboardSwitch) dashboardSwitch.release();
         if (!ownsText) return;
         ownsText = false;
+        confirmedVisible = false;
+        replayUntil = 0;
         if (allowReset && !TestSendTelemetryData.isSwitch) {
             try {
                 var idle = {};
-                for (var i = 0; i < 5; i++) idle["v1/gameData/DeltaTRRadio" + (i ? i + 1 : "")] = "idle|102|";
+                for (var i = 0; i < 5; i++) idle["v1/gameData/DeltaTRRadio" + (i ? i + 1 : "")] = "idle|" + (102 + lastStyle) + "|";
                 TestSendTelemetryData.sendTelemetryData(idle);
             } catch (e) { console.warn("DELTATR_BRIDGE reset failed"); }
         }
@@ -64,6 +68,8 @@ property Timer deltaTrBridgeTimer: Timer {
                     deltaTrBridgeTimer.session = packet.session; deltaTrBridgeTimer.ack = 0;
                 }
                 if (packet.seq < deltaTrBridgeTimer.ack) return;
+                var style = (Number(packet.rows[0].split("|")[1]) + 8) % 22;
+                deltaTrBridgeTimer.lastStyle = style >= 0 && style <= 2 ? style : 0;
                 deltaTrBridgeTimer.lease = packet.expires;
                 if (packet.seq !== deltaTrBridgeTimer.ack || !deltaTrBridgeTimer.ownsText) {
                     TestSendTelemetryData.sendTelemetryData(values);
@@ -73,7 +79,12 @@ property Timer deltaTrBridgeTimer: Timer {
                 }
                 dashboardSwitch.update(packet.screenMode, packet.session + ":" + packet.screenRequest);
                 var visible = dashboardSwitch.visible();
-                if (visible && !deltaTrBridgeTimer.confirmedVisible) TestSendTelemetryData.sendTelemetryData(values);
+                // The selected dashboard index changes before the device has loaded
+                // its bindings. Replay across that bounded load window, even when
+                // idle text/style is unchanged from the hidden dashboard's values.
+                if (visible && !deltaTrBridgeTimer.confirmedVisible) deltaTrBridgeTimer.replayUntil = Date.now() + 2500;
+                if (visible && Date.now() <= deltaTrBridgeTimer.replayUntil) TestSendTelemetryData.sendTelemetryData(values);
+                if (!visible) deltaTrBridgeTimer.replayUntil = 0;
                 deltaTrBridgeTimer.confirmedVisible = visible;
             } catch (e) { console.warn("DELTATR_BRIDGE message rejected"); }
         };

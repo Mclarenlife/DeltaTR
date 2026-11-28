@@ -1,16 +1,37 @@
 using System.Globalization;
-using System.Text;
 using DeltaTR.Core;
 using static DeltaTR.Core.LmuSchema;
+using static DeltaTR.Telemetry.Simulators.LmuAdapter;
 
 namespace DeltaTR.Telemetry.Simulators;
 
-internal sealed class LmuNativeFrame(byte[] data, int car, int player, int count, DateTimeOffset physics, DateTimeOffset? scoring)
+internal sealed class LmuNativeFrame(byte[] data, int telemetryHeader, int car, int resultStart,
+    int player, int count, DateTimeOffset physics, DateTimeOffset? scoring)
 {
-    private const int Score = 1632, Cars = 2192, PhysicsCars = 128468;
+    internal static LmuNativeFrame Capture(byte[] page, int player, int count, DateTimeOffset physics, DateTimeOffset? scoring)
+    {
+        const int resultCapacity = 65536;
+        int active = page[TelemetryOffset], index = page[TelemetryOffset + 1];
+        int header = Vehicles + count * ScoreRowSize;
+        int physicsLength = 4 + active * PhysicsRowSize;
+        // A valid player slot can be outside the packed list of other active physics cars.
+        int car = header + 4 + Math.Min(index, active) * PhysicsRowSize;
+        int resultStart = header + physicsLength + (index >= active ? PhysicsRowSize : 0);
+        var result = page.AsSpan(TelemetryOffset - resultCapacity, resultCapacity);
+        int end = result.IndexOf((byte)0);
+        if (end >= 0) result = result[..end];
+
+        var data = new byte[resultStart + result.Length];
+        page.AsSpan(0, header).CopyTo(data);
+        page.AsSpan(TelemetryOffset, physicsLength).CopyTo(data.AsSpan(header));
+        if (index >= active)
+            page.AsSpan(TelemetryOffset + 4 + index * PhysicsRowSize, PhysicsRowSize).CopyTo(data.AsSpan(car));
+        result.CopyTo(data.AsSpan(resultStart));
+        return new(data, header, car, resultStart, player, count, physics, scoring);
+    }
     private readonly Lazy<Dictionary<string,string>> reports = new(() =>
     {
-        var entries = Enumerable.Range(0,count).Select(i => Cars + 584*i).Select(row =>
+        var entries = Enumerable.Range(0,count).Select(i => Vehicles + ScoreRowSize*i).Select(row =>
             new SimulatorRace.Car(BitConverter.ToInt32(data,row),data[row+199],Text(data,row+4,32)));
         var yellow = ((sbyte)data[Score+109]) switch {0=>"无全场黄旗",1=>"黄旗待定",2=>"维修区关闭",3=>"领先圈车辆可进站",
             4=>"维修区开放",5=>"黄旗最后一圈",6=>"恢复比赛",_=>"全场黄旗状态未知"};
@@ -18,12 +39,6 @@ internal sealed class LmuNativeFrame(byte[] data, int car, int player, int count
         var flags = $"{yellow}，本车{local}，赛段旗语代码 {data[Score+110]}、{data[Score+111]}、{data[Score+112]}";
         return SimulatorRace.Reports(entries,BitConverter.ToInt32(data,car),flags);
     });
-
-    private static string Text(byte[] bytes,int offset,int length)
-    {
-        var end = Array.IndexOf(bytes,(byte)0,offset,length);
-        return Encoding.UTF8.GetString(bytes,offset,end < 0 ? length : end-offset).Trim();
-    }
 
     public Measurement? Read(string key)
     {
@@ -42,9 +57,9 @@ internal sealed class LmuNativeFrame(byte[] data, int car, int player, int count
             if (!timed)
             {
                 var elapsed = BitConverter.ToDouble(data,car+12);
-                for (var i=0; i<data[128464]; i++)
+                for (var i=0; i<data[telemetryHeader]; i++)
                 {
-                    int slot=PhysicsCars+i*1888;
+                    int slot=telemetryHeader+4+i*PhysicsRowSize;
                     if (Math.Abs(elapsed-BitConverter.ToDouble(data,slot+12)) < .5)
                         slots[BitConverter.ToInt32(data,slot)] = slot;
                 }
@@ -52,7 +67,7 @@ internal sealed class LmuNativeFrame(byte[] data, int car, int player, int count
             }
             for (var i=0;i<count;i++)
             {
-                var row=Cars+i*584;
+                var row=Vehicles+i*ScoreRowSize;
                 var id=BitConverter.ToInt32(data,row);
                 int slot=row;
                 if (!timed && !slots.TryGetValue(id,out slot)) continue;
@@ -61,7 +76,10 @@ internal sealed class LmuNativeFrame(byte[] data, int car, int player, int count
             }
             return SimulatorRace.Text(string.Join("；",values), scored < at ? scored : at, key);
         }
-        var start = m.Section switch { Section.Header => 0, Section.Results or Section.Session => Score,
+        if (m.Section == Section.Results)
+            return SimulatorRace.Text(Text(data, resultStart, data.Length - resultStart), at, c.Field.Key);
+        var start = m.Section switch { Section.Header when m.Offset >= TelemetryOffset => telemetryHeader - TelemetryOffset,
+            Section.Header => 0, Section.Session => Score,
             Section.Timing => player, _ => car };
         return At(c,start,at);
     }

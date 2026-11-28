@@ -6,23 +6,24 @@ internal sealed class ReadOnlyPage : IDisposable
 {
     private readonly MemoryMappedFile file;
     private readonly MemoryMappedViewAccessor view;
-    private readonly int size;
+    private readonly byte[] bytes;
+    private byte[]? comparison;
 
     public ReadOnlyPage(string name, int size)
     {
-        this.size = size;
         file = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Read);
         try { view = file.CreateViewAccessor(0, size, MemoryMappedFileAccess.Read); }
         catch { file.Dispose(); throw; }
+        bytes = new byte[size];
     }
 
+    // Borrowed until this page's next read. AccDecoder materializes its own field values.
     public byte[] Read(bool hasPacketId)
     {
-        var bytes = new byte[size];
         for (var attempt = 0; attempt < 4; attempt++)
         {
             var before = hasPacketId ? view.ReadInt32(0) : 0;
-            view.ReadArray(0, bytes, 0, size);
+            view.ReadArray(0, bytes, 0, bytes.Length);
             if (hasPacketId)
             {
                 var after = view.ReadInt32(0);
@@ -30,9 +31,9 @@ internal sealed class ReadOnlyPage : IDisposable
             }
             else
             {
-                var second = new byte[size];
-                view.ReadArray(0, second, 0, size);
-                if (bytes.AsSpan().SequenceEqual(second)) return bytes;
+                comparison ??= new byte[bytes.Length];
+                view.ReadArray(0, comparison, 0, comparison.Length);
+                if (bytes.AsSpan().SequenceEqual(comparison)) return bytes;
             }
         }
         throw new IOException("共享内存读取期间发生更新；丢弃不一致帧。");

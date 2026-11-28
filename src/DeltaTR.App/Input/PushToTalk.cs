@@ -64,6 +64,7 @@ internal sealed class PushToTalk : IDisposable
         var binding = vm.SelectedTalkKey;
         if (bindingRevision != vm.BindingRevision)
         {
+            vm.ExitAiConversation();
             bindingRevision = vm.BindingRevision;
             previousWheels = [];
             ownedVersion = null;
@@ -91,18 +92,24 @@ internal sealed class PushToTalk : IDisposable
         else down = (GetAsyncKeyState(binding.Code) & 0x8000) != 0;
         var edge = hold.Update(down);
         var editing = !binding.DeviceId.HasValue && binding.Code is not (>= 0x70 and <= 0x87) && window.IsActive &&
-            Keyboard.FocusedElement is TextBoxBase or PasswordBox;
-        if (smartMode != vm.UseSmartWheelButton)
+            (Keyboard.FocusedElement is TextBoxBase or PasswordBox || window is DesktopWindow { EditingText: true });
+        bool useGestures = vm.UseSmartWheelButton || binding.DeviceId.HasValue;
+        if (smartMode != useGestures)
         {
-            smartMode = vm.UseSmartWheelButton;
+            smartMode = useGestures;
             if (ownedVersion == vm.CaptureVersion) vm.CancelVoice();
             ownedVersion = null; gesture.Update(null, gestureClock.Elapsed); hold.Update(null);
             return;
         }
         if (smartMode)
         {
-            var action = gesture.Update(editing || !window.IsEnabled ? null : down, gestureClock.Elapsed);
-            if (action == ButtonGesture.Tap) vm.ToggleWheelPresentation();
+            var action = gesture.Update(editing || !window.IsEnabled ? null : down, gestureClock.Elapsed, binding.DeviceId.HasValue);
+            if (action == ButtonGesture.DoubleTap) vm.ToggleAiConversation();
+            else if (action == ButtonGesture.Tap)
+            {
+                if (vm.UseSmartWheelButton) vm.ToggleWheelPresentation();
+                else vm.ExitAiConversation();
+            }
             else if (action == ButtonGesture.HoldStart && !vm.IsListening && vm.CanTalk)
             {
                 vm.BeginWheelVoice(); vm.BeginTalk();
@@ -110,6 +117,7 @@ internal sealed class PushToTalk : IDisposable
             }
             else if (action is ButtonGesture.HoldEnd or ButtonGesture.Cancel)
             {
+                if (action == ButtonGesture.Cancel) vm.ExitAiConversation();
                 bool owns = ownedVersion == vm.CaptureVersion; ownedVersion = null;
                 if (owns)
                 {

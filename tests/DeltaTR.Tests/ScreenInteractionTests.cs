@@ -15,6 +15,33 @@ internal static class ScreenInteractionTests
         Equal(ButtonGesture.None, Tick(true, 2600)); Equal(ButtonGesture.None, Tick(false, 2610));
         Tick(true, 2700); Equal(ButtonGesture.None, Tick(false, 3500)); // A stalled poll cannot turn a long hold into a tap.
     }
+    public static void DoubleTap()
+    {
+        var gesture = new ScreenButtonGesture();
+        ButtonGesture Tick(bool? down, int ms) => gesture.Update(down, TimeSpan.FromMilliseconds(ms), true);
+        static void Equal(ButtonGesture expected, ButtonGesture actual)
+        { if (actual != expected) throw new Exception($"Expected {expected}; got {actual}"); }
+        Tick(false, 0); Tick(true, 20);
+        Equal(ButtonGesture.None, Tick(false, 100));
+        Equal(ButtonGesture.None, Tick(true, 250));
+        Equal(ButtonGesture.DoubleTap, Tick(false, 320));
+        Equal(ButtonGesture.None, Tick(false, 700));
+        Tick(true, 800); Tick(false, 870);
+        Equal(ButtonGesture.None, Tick(false, 1190));
+        Equal(ButtonGesture.Tap, Tick(false, 1195));
+        Tick(true, 1300); Tick(false, 1380); Tick(true, 1500);
+        Equal(ButtonGesture.HoldStart, Tick(true, 2000));
+        Equal(ButtonGesture.HoldEnd, Tick(false, 2100));
+        Equal(ButtonGesture.None, Tick(false, 2500)); // Tap then hold produces only a hold.
+        Tick(true, 2600); Tick(false, 2650);
+        Equal(ButtonGesture.Cancel, Tick(null, 2700));
+        Equal(ButtonGesture.None, Tick(false, 3100)); // Lost device discards queued tap.
+        Tick(true, 3200); Tick(false, 3250); Tick(true, 3300);
+        Equal(ButtonGesture.None, Tick(false, 4100)); // Stalled poll never sends a double click.
+        Equal(ButtonGesture.None, Tick(false, 4500));
+        var rows = WheelScreen.EncodeRows(new("listen", "无需唤醒词", Style: "ai"), TimeSpan.Zero);
+        if (!rows[0].StartsWith("listen|104|无需唤醒词")) throw new Exception("AI mode bit lost");
+    }
     public static void Presentation()
     {
         static void Check(bool condition) { if (!condition) throw new Exception("Screen ownership policy failed"); }

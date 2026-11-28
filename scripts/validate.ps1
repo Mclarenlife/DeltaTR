@@ -12,6 +12,9 @@ try {
     Invoke-DeltaTRDotnet (Join-Path $script:BuildRoot 'bin/DeltaTR.App/release/DeltaTR.App.dll') @smokeArgs
     if (-not (Test-Path -LiteralPath (Join-Path $runDir 'radio.png'))) { throw 'UI did not render.' }
     if ((Get-Item (Join-Path $runDir 'radio.bindings.log')).Length -gt 0) { throw 'UI binding errors detected.' }
+    $webDir = Join-Path $runDir 'web-desktop'
+    Invoke-DeltaTRDotnet (Join-Path $script:BuildRoot 'bin/DeltaTR.App/release/DeltaTR.App.dll') --web-smoke $webDir
+    if (-not (Test-Path -LiteralPath (Join-Path $webDir 'completed.txt'))) { throw "WebView2 validation failed: $webDir" }
     Write-Host "验证完成：$runDir"
 }
 finally { Pop-Location }

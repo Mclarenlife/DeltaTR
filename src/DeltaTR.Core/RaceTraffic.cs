@@ -2,7 +2,10 @@ namespace DeltaTR.Core;
 
 // Speed is km/h; progress counts completed laps plus the fraction of the current lap.
 public sealed record RaceCar(int Id, int Position, string Name, DateTimeOffset ObservedAt,
-    double? SpeedKph = null, bool EstimatedSpeed = false, double? Progress = null, bool InPits = false);
+    double? SpeedKph = null, bool EstimatedSpeed = false, double? Progress = null, bool InPits = false)
+{
+    public string? DriverName { get; init; }
+}
 
 public sealed record RaceTraffic(int PlayerId, IReadOnlyList<RaceCar> Cars, DateTimeOffset ObservedAt,
     bool? Racing = null, bool? Finished = null, double? TrackLength = null)

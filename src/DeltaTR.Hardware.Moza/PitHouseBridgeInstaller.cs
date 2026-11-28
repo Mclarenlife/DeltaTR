@@ -14,7 +14,8 @@ public static class PitHouseBridgeInstaller
     private static BridgeInstallation Store => new(BridgeSettings.Folder,
         "7A76BE6E4052404395D1B65BB052CB324D30D1012B5BC409F4F0C78092001B94",
         "A313A50C94C4EFAEB4D72C14F5CC9A4DB1C8265DA8E24D7EAA725E9DB1355927",
-        "9AFA56EC4104E96949597F896EE69EEC61901007836E703A8D28B33430A9721C");
+        "9AFA56EC4104E96949597F896EE69EEC61901007836E703A8D28B33430A9721C",
+        "C87B25BDC767898D5A8A5208B11815056EB66E25928E3699045023C7CFF1A629");
     public static bool IsInstalled => Store.IsInstalled;
     public static void Install(string executable, BridgeSettings settings) => Store.Install(executable, settings);
     public static void Restore() => Store.Restore();
@@ -37,8 +38,9 @@ public static class PitHouseBridgeInstaller
 }
 
 // An isolated store permits recovery tests without touching the user's installation.
-internal sealed class BridgeInstallation(string folder, string exeHash, string originalHash, string telemetryHash)
+internal sealed class BridgeInstallation(string folder, string exeHash, string originalHash, string telemetryHash, string? updatedExeHash = null)
 {
+    private bool SupportedExecutable(string hash) => hash == exeHash || hash == updatedExeHash;
     private sealed record TelemetryFile(string Target, string Original, string Installed, string? PreviousInstalled = null);
     private sealed record Manifest(string Target, string Original, string Installed, string ConnectionHash,
         int FormatVersion = 1, TelemetryFile? Telemetry = null, string? PreviousInstalled = null, int BridgeRevision = 2);
@@ -67,9 +69,9 @@ internal sealed class BridgeInstallation(string folder, string exeHash, string o
                 var m = ReadManifest();
                 if (m is null) return false;
                 ValidateManifest(m);
-                return m.FormatVersion == 2 && m.BridgeRevision == 4 && Hash(File.ReadAllBytes(m.Target)) == m.Installed &&
+                return m.FormatVersion == 2 && m.BridgeRevision == 5 && Hash(File.ReadAllBytes(m.Target)) == m.Installed &&
                     Hash(File.ReadAllBytes(m.Telemetry!.Target)) == m.Telemetry.Installed &&
-                    Hash(File.ReadAllBytes(Path.Combine(Bin(m), "MOZA Pit House.exe"))) == exeHash;
+                    SupportedExecutable(Hash(File.ReadAllBytes(Path.Combine(Bin(m), "MOZA Pit House.exe"))));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return false; }
         }
@@ -79,8 +81,8 @@ internal sealed class BridgeInstallation(string folder, string exeHash, string o
         if (settings.Port is < 1024 or > 65535 || settings.Key.Length != 64 || !settings.Key.All(Uri.IsHexDigit))
             throw new ArgumentException("Invalid bridge settings");
         executable = Path.GetFullPath(executable);
-        if (Hash(File.ReadAllBytes(executable)) != exeHash)
-            throw new InvalidOperationException("当前仅验证 Pit House 1.4.2.3 的指定版本，检测到版本不同，未修改文件。");
+        if (!SupportedExecutable(Hash(File.ReadAllBytes(executable))))
+            throw new InvalidOperationException("支持 Pit House 1.4.2.3 / 1.4.2.7 的指定版本，请核对当前安装。");
         string bin = Path.GetDirectoryName(executable)!;
         string target = Path.Combine(bin, "CustomQmlPlugin", "PageManager.qml");
         string telemetryTarget = Path.Combine(bin, "GameConfigs", "Telemetry.json");
@@ -112,7 +114,7 @@ internal sealed class BridgeInstallation(string folder, string exeHash, string o
         string source = Encoding.UTF8.GetString(original);
         int closing = source.LastIndexOf('}');
         if (closing < 0 || source.Contains("DELTATR_PITHOUSE_BRIDGE", StringComparison.Ordinal)) throw new IOException("无法识别原始界面结构。");
-        byte[] candidate = Encoding.UTF8.GetBytes(source[..closing] + "\n// DELTATR_PITHOUSE_BRIDGE_V4\n" + bridge + "\n" + source[closing..]);
+        byte[] candidate = Encoding.UTF8.GetBytes(source[..closing] + "\n// DELTATR_PITHOUSE_BRIDGE_V5\n" + bridge + "\n" + source[closing..]);
         var document = JsonNode.Parse(table)!.AsObject();
         var sectors = document["sectors"]!.AsArray();
         if (sectors.Any(x => (string?)x?["url"] == PitHouseBridgeInstaller.Field)) throw new IOException("专用字段已存在，未覆盖。");
@@ -128,14 +130,14 @@ internal sealed class BridgeInstallation(string folder, string exeHash, string o
             sectors.Add(line);
         }
         byte[] candidateTable = Encoding.UTF8.GetBytes(document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        if (existing?.FormatVersion == 2 && existing.BridgeRevision == 4 && qmlHash == Hash(candidate) && tableHash == Hash(candidateTable) &&
+        if (existing?.FormatVersion == 2 && existing.BridgeRevision == 5 && qmlHash == Hash(candidate) && tableHash == Hash(candidateTable) &&
             existing.ConnectionHash == connectionHash) return;
         Directory.CreateDirectory(folder);
         SaveBackup(BackupPath, original, originalHash); SaveBackup(TelemetryBackup, table, telemetryHash);
         // Durable recovery metadata precedes BOTH mutations; partial installations can be restored.
         var manifest = new Manifest(target, originalHash, Hash(candidate), connectionHash, 2,
             new(telemetryTarget, telemetryHash, Hash(candidateTable), tableHash == telemetryHash ? null : tableHash),
-            qmlHash == originalHash ? null : qmlHash, 4);
+            qmlHash == originalHash ? null : qmlHash, 5);
         Replace(ManifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest));
         Replace(telemetryTarget, candidateTable);
         Replace(target, candidate);

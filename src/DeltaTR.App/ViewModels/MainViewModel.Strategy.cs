@@ -94,7 +94,7 @@ public sealed partial class MainViewModel
         var source = stopped ? null : store.Latest;
         if (source is not { Phase: SessionPhase.Live } || !RaceReports.Fresh(source.CapturedAt, DateTimeOffset.UtcNow))
         {
-            card.SetResult("请先连接游戏进入驾驶，或启动演示数据。"); return;
+            card.SetResult("请先连接游戏并进入驾驶。"); return;
         }
         var sessionId = source.SessionId;
         int request = generation + 1;

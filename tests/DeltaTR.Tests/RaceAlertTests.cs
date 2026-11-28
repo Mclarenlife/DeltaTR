@@ -27,7 +27,7 @@ internal static class RaceAlertTests
         Frame(400,true,1,4);
         Frame(1000,true,1,4);
         var message = monitor.TakeReady();
-        Check(message != null && message.StartsWith("【演示数据】黄旗") || message?.StartsWith("【演示数据】全场黄旗") == true,
+        Check(message != null && message.StartsWith("【测试数据】黄旗") || message?.StartsWith("【测试数据】全场黄旗") == true,
             "Yellow should lead combined alerts");
         Check(message!.Contains("第 4 名") && (message.Contains("处罚") || message.Contains("黑旗")), "Missing simultaneous event");
         Frame(1100,true,1,4);

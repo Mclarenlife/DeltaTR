@@ -9,7 +9,30 @@ internal static class VoiceTests
     {
         void Test(string name, Action action) => cases.Add(("Voice / " + name, () => { action(); return Task.CompletedTask; }));
         void Check(bool condition) { if (!condition) throw new Exception("Voice assertion failed"); }
-        Test("Chinese word spacing is normalized", () => Check(VoiceCommandPolicy.Select([("现在 胎压 怎么样。", .9f)]).Text == "现在胎压怎么样"));
+        Test("Chinese word spacing is normalized", () => Check(SenseVoiceSpeech.Select("现在 胎压 怎么样。", "工程师", TelemetryQueries.SpokenPhrases).Text == "现在胎压怎么样"));
+        Test("capture preserves PCM gain, endpoint silence and exact SenseVoice data boundaries", () =>
+        {
+            short[] original = [-16000, -500, 0, 500, 16000];
+            var pcm = System.Runtime.InteropServices.MemoryMarshal.AsBytes(original.AsSpan()).ToArray();
+            var wave = MicrophoneCapture.PrepareWave(pcm, 15);
+            using var reference = new MemoryStream();
+            using (var writer = new NAudio.Wave.WaveFileWriter(reference, new NAudio.Wave.WaveFormat(16000, 16, 1)))
+            {
+                short[] expected = [short.MinValue, -2000, 0, 2000, short.MaxValue];
+                var normalized = System.Runtime.InteropServices.MemoryMarshal.AsBytes(expected.AsSpan()).ToArray();
+                writer.Write(normalized, 0, normalized.Length);
+                writer.Write(new byte[16000], 0, 16000);
+            }
+            Check(wave.SequenceEqual(reference.ToArray()));
+            var data = SenseVoiceSpeech.ReadPcm(wave);
+            Check(data.Length == pcm.Length + 16000 && data.Span[..pcm.Length].SequenceEqual(pcm));
+            // The audio starts after fmt and optional metadata. A trailing chunk is outside the waveform.
+            var id = wave.AsSpan().IndexOf("data"u8);
+            byte[] extra = [.. "JUNK"u8, 4, 0, 0, 0, 7, 6, 5, 4];
+            byte[] decorated = [.. wave.AsSpan(0, id), .. extra, .. wave.AsSpan(id), .. extra];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(decorated.AsSpan(4), decorated.Length - 8);
+            Check(SenseVoiceSpeech.ReadPcm(decorated).Span.SequenceEqual(data.Span));
+        });
         Test("input processing bypass, quiet speech gain and loud peak headroom", () =>
         {
             var quiet = Enumerable.Range(0, 8000).Select(i => (short)(600 * Math.Sin(i * 0.12))).ToArray();
@@ -55,17 +78,17 @@ internal static class VoiceTests
             for (int i = 650; i < 1450; i++) samples[i] = (short)(800 * Math.Sin(i * 0.1));
             Check(MicrophoneCapture.HasSustainedInput(samples, 2));
         });
-        Test("Zipformer transcript routes by saved aliases or wake prefix without inventing confidence", () =>
+        Test("SenseVoice routes saved aliases and wake prefixes", () =>
         {
             string[] custom = ["报一下路温","TC几档"];
-            Check(ZipformerSpeech.Select("报 一下 路温。", "队长", custom).Text == custom[0]);
-            Check(ZipformerSpeech.Select("报一一下路温", "队长", custom).Text == custom[0]);
-            Check(ZipformerSpeech.Select("队队长，进站", "队长", custom).Text is null);
-            Check(ZipformerSpeech.Select("tc 几档", "队长", custom).Confidence is null);
-            Check(ZipformerSpeech.Select("队 长，我应该什么时候进站", "队长", custom).Text is not null);
-            Check(ZipformerSpeech.Select("工程师，我应该什么时候进站", "队长", custom).Text is null);
-            Check(ZipformerSpeech.Select("不要报一下路温", "队长", custom).Text is null);
-            Check(ZipformerSpeech.Select("   ", "队长", custom).Text is null);
+            Check(SenseVoiceSpeech.Select("报 一下 路温。", "队长", custom).Text == custom[0]);
+            Check(SenseVoiceSpeech.Select("报一一下路温", "队长", custom).Text == custom[0]);
+            Check(SenseVoiceSpeech.Select("队队长，进站", "队长", custom).Text is null);
+            Check(SenseVoiceSpeech.Select("tc 几档", "队长", custom).Text == custom[1]);
+            Check(SenseVoiceSpeech.Select("队 长，我应该什么时候进站", "队长", custom).Text is not null);
+            Check(SenseVoiceSpeech.Select("工程师，我应该什么时候进站", "队长", custom).Text is null);
+            Check(SenseVoiceSpeech.Select("不要报一下路温", "队长", custom).Text is null);
+            Check(SenseVoiceSpeech.Select("   ", "队长", custom).Text is null);
         });
         Test("SenseVoice cleans metadata and preserves vocabulary, wake word and refusal boundaries", () =>
         {
@@ -77,7 +100,6 @@ internal static class VoiceTests
             Check(SenseVoiceSpeech.Select("不要告诉我胎温", "队长", custom).Text is null);
             Check(SenseVoiceSpeech.Select("打开音乐", "队长", custom).Text is null);
             Check(SenseVoiceSpeech.Select("<|zh|><|nospeech|>", "队长", custom).Text is null);
-            Check(SenseVoiceSpeech.Select("胎温", "队长", custom).Confidence is null);
         });
         cases.Add(("Voice / SenseVoice silence and canceled calls never load a model", async () =>
         {
@@ -89,18 +111,16 @@ internal static class VoiceTests
             catch (OperationCanceledException) { }
             await engine.UnloadAsync();
         }));
-        Test("all engines repair racing terms only into the intended current telemetry field", () =>
+        Test("recognition repairs racing terms only into the intended current telemetry field", () =>
         {
             var q = new TelemetryQueries();
             var frame = SyntheticAdapter.Create(1, 0, now);
             foreach (var (heard, target) in new[] { ("台温", "temperature.FL"), ("当前台温多少", "temperature.RR"),
                 ("左前抬温多少", "temperature.FL"), ("右后台压多少", "pressure.RR"), ("气温", "airTemperature") })
             {
-                var zip = ZipformerSpeech.Select(heard, "工程师", q.RecognitionPhrases);
-                Check(SenseVoiceSpeech.Select(heard, "工程师", q.RecognitionPhrases).Text == zip.Text);
-                var windows = VoiceCommandPolicy.Select([(heard, .8f)], "工程师", .35f, q.RecognitionPhrases);
-                Check(zip.Text != null && zip.Text == windows.Text && zip.Message.Contains(heard) && windows.Message.Contains(heard));
-                var keys = q.Answer(zip.Text!, frame, now).EvidenceFields;
+                var result = SenseVoiceSpeech.Select(heard, "工程师", q.RecognitionPhrases);
+                Check(result.Text != null && result.Message.Contains(heard));
+                var keys = q.Answer(result.Text!, frame, now).EvidenceFields;
                 Check(keys.Contains(target));
                 if (heard.StartsWith("左前") || heard.StartsWith("右后")) Check(keys.Length == 1);
             }
@@ -114,13 +134,10 @@ internal static class VoiceTests
                 foreach (var heard in new[] { "台温多少", "台 温 多 少？" })
                 {
                     Check(TelemetrySpeechMatcher.DisplayQuestion(heard, "工程师", words) == "胎温多少");
-                    foreach (var result in new[] { ZipformerSpeech.Select(heard, "工程师", words),
-                        SenseVoiceSpeech.Select(heard, "工程师", words), VoiceCommandPolicy.Select([(heard,.9f)], "工程师", .35f, words) })
-                    {
-                        Check(result.Text == "胎温多少" && result.DisplayMessage == "已识别“胎温多少”");
-                        Check(q.Answer(result.Text!, SyntheticAdapter.Create(1, 0, now) with { Game = game }, now)
-                            .EvidenceFields.SequenceEqual(Metrics.Wheels.Select(w => "temperature." + w)));
-                    }
+                    var result = SenseVoiceSpeech.Select(heard, "工程师", words);
+                    Check(result.Text == "胎温多少" && result.DisplayMessage == "已识别“胎温多少”");
+                    Check(q.Answer(result.Text!, SyntheticAdapter.Create(1, 0, now) with { Game = game }, now)
+                        .EvidenceFields.SequenceEqual(Metrics.Wheels.Select(w => "temperature." + w)));
                 }
                 foreach (var literal in new[] { "平台温度", "工程师，台温多少", "不要报台温多少" })
                     Check(TelemetrySpeechMatcher.DisplayQuestion(literal, "工程师", words) == literal);
@@ -135,15 +152,11 @@ internal static class VoiceTests
             var frame = SyntheticAdapter.Create(1, 0, now) with { Game = RacingGame.IRacing };
             foreach (var wheel in Metrics.Wheels)
                 frame.Fields["pitTemp." + wheel] = frame.Fields["temperature." + wheel];
-            foreach (var result in new[] { SenseVoiceSpeech.Select("台温多少？", "工程师", q.RecognitionPhrases),
-                ZipformerSpeech.Select("台温多少", "工程师", q.RecognitionPhrases),
-                VoiceCommandPolicy.Select([("台温多少", .8f)], "工程师", .35f, q.RecognitionPhrases) })
-            {
-                Check(result.Text == "胎温多少" && result.DisplayMessage == "已识别“胎温多少”");
-                var reply = q.Answer(result.Text!, frame, now);
-                Check(reply.Text.Contains("上次测量") && reply.HasVerifiedData &&
-                    reply.EvidenceFields.SequenceEqual(Metrics.Wheels.Select(w => "pitTemp." + w)));
-            }
+            var result = SenseVoiceSpeech.Select("台温多少？", "工程师", q.RecognitionPhrases);
+            Check(result.Text == "胎温多少" && result.DisplayMessage == "已识别“胎温多少”");
+            var reply = q.Answer(result.Text!, frame, now);
+            Check(reply.Text.Contains("上次测量") && reply.HasVerifiedData &&
+                reply.EvidenceFields.SequenceEqual(Metrics.Wheels.Select(w => "pitTemp." + w)));
             Check(TelemetrySpeechMatcher.DisplayQuestion("台温多少", "工程师", q.RecognitionPhrases) == "胎温多少");
             Check(q.Answer("右后台温多少", frame, now).EvidenceFields.SequenceEqual(["pitTemp.RR"]));
             var current = q.Answer("当前台温多少", frame, now);
@@ -154,18 +167,15 @@ internal static class VoiceTests
         Test("ambiguous repairs, negative questions and near wake words are rejected", () =>
         {
             string[] custom = ["胎温", "台温", "工程师台温", "左前胎温多少"];
-            Check(ZipformerSpeech.Select("台温", "工程师", custom).Text == "台温");
+            Check(SenseVoiceSpeech.Select("台温", "工程师", custom).Text == "台温");
             foreach (var heard in new[] { "抬温", "不要报台温", "后左台温多少", "胎纹", "工成师台温" })
             {
-                Check(ZipformerSpeech.Select(heard, "工程师", custom).Text == null);
-                Check(VoiceCommandPolicy.Select([(heard, .8f)], "工程师", .35f, custom).Text == null);
+                Check(SenseVoiceSpeech.Select(heard, "工程师", custom).Text == null);
             }
-            Check(ZipformerSpeech.Select("台温", "队长", ["水温多少"]).Text == null);
-            Check(ZipformerSpeech.Select("工程师，看看台温", "工程师", custom).Text == "工程师，看看台温");
-            var quiet = VoiceCommandPolicy.Select([("台温", .2f)], "队长", .35f, ["胎温"]);
-            Check(quiet.Text == null && quiet.Candidate == "胎温");
+            Check(SenseVoiceSpeech.Select("台温", "队长", ["水温多少"]).Text == null);
+            Check(SenseVoiceSpeech.Select("工程师，看看台温", "工程师", custom).Text == "工程师，看看台温");
         });
-        Test("PTT transcript echoes resolve once with the original wheel, quantity and confidence", () =>
+        Test("PTT transcript echoes resolve once with the original wheel and quantity", () =>
         {
             var queries = new TelemetryQueries();
             var vocabulary = queries.RecognitionPhrases;
@@ -177,23 +187,16 @@ internal static class VoiceTests
                 ("左前胎温多少，右后胎温多少", ""), ("气温多少，胎温多少", ""),
                 ("工成师，台温多少多少", ""), ("胎温多少轰隆", "") })
             {
-                foreach (var result in new[] { ZipformerSpeech.Select(heard, "工程师", vocabulary),
-                    SenseVoiceSpeech.Select(heard, "工程师", vocabulary),
-                    VoiceCommandPolicy.Select([(heard, .9f)], "工程师", .35f, vocabulary) })
-                {
-                    if (clean.Length == 0) Check(result.Text == null);
-                    else Check(result.Text != null && result.Message.Contains(heard) &&
-                        queries.Answer(result.Text, frame, now).EvidenceFields.SequenceEqual(queries.Answer(clean, frame, now).EvidenceFields));
-                }
+                var result = SenseVoiceSpeech.Select(heard, "工程师", vocabulary);
+                if (clean.Length == 0) Check(result.Text == null);
+                else Check(result.Text != null && result.Message.Contains(heard) &&
+                    queries.Answer(result.Text, frame, now).EvidenceFields.SequenceEqual(queries.Answer(clean, frame, now).EvidenceFields));
             }
-            foreach (var tail in new[] { "多少", "少", "胎温多少" })
-                Check(VoiceCommandPolicy.Select([("胎温多少", .9f), (tail, .8f)], "工程师", .35f, vocabulary).Text == "胎温多少");
-            Check(VoiceCommandPolicy.Select([("胎温多少", .9f), ("多少", .1f)], "工程师", .35f, vocabulary).Text == null);
-            Check(ZipformerSpeech.Select("台温多少多少", "队长", ["油量"]).Text == null);
-            Check(ZipformerSpeech.Select("台温多少多少", "队长", ["台温多少", "胎温多少"]).Text == "台温多少");
+            Check(SenseVoiceSpeech.Select("台温多少多少", "队长", ["油量"]).Text == null);
+            Check(SenseVoiceSpeech.Select("台温多少多少", "队长", ["台温多少", "胎温多少"]).Text == "台温多少");
             string threshold = "左前胎压超过26.55psi";
-            Check(ZipformerSpeech.Select(threshold + "，" + threshold, "工程师", vocabulary).Text == threshold);
-            Check(ZipformerSpeech.Select("工程师，胎温多少多少", "工程师", vocabulary).Text == "工程师，胎温多少多少");
+            Check(SenseVoiceSpeech.Select(threshold + "，" + threshold, "工程师", vocabulary).Text == threshold);
+            Check(SenseVoiceSpeech.Select("工程师，胎温多少多少", "工程师", vocabulary).Text == "工程师，胎温多少多少");
         });
         Test("SenseVoice drops non-speech results even when they contain plausible commands", () =>
         {
@@ -203,7 +206,7 @@ internal static class VoiceTests
             Check(SenseVoiceSpeech.Select("<|Cough|>工程师进站", "工程师", ["胎温多少"]).Text == null);
             Check(SenseVoiceSpeech.Select("<|zh|><|Speech_Noise|>胎温多少", "工程师", ["胎温多少"]).Text == "胎温多少");
         });
-        Test("conversational readings keep wheel scope and work across recognition engines", () =>
+        Test("conversational readings keep wheel scope and preserve the requested quantity", () =>
         {
             var q = new TelemetryQueries();
             var frame = SyntheticAdapter.Create(1, 0, now);
@@ -212,22 +215,20 @@ internal static class VoiceTests
                 ("左前胎现在多少个 PSI？", ["pressure.FL"]), ("麻烦看一下右后胎现在多少度", ["temperature.RR"]),
                 ("请帮我查一下目前排名多少", ["position"]) })
             {
-                foreach (var result in new[] { ZipformerSpeech.Select(phrase, "工程师", q.RecognitionPhrases),
-                    SenseVoiceSpeech.Select(phrase, "工程师", q.RecognitionPhrases),
-                    VoiceCommandPolicy.Select([(phrase, .8f)], "工程师", .35f, q.RecognitionPhrases) })
-                    Check(result.Text != null && q.Answer(result.Text, frame, now).EvidenceFields.SequenceEqual(keys));
+                var result = SenseVoiceSpeech.Select(phrase, "工程师", q.RecognitionPhrases);
+                Check(result.Text != null && q.Answer(result.Text, frame, now).EvidenceFields.SequenceEqual(keys));
             }
             var unclear = q.Answer("帮我看看左前胎多少", frame, now);
             Check(!unclear.HasVerifiedData && unclear.WheelToClarify == "左前");
             Check(q.Answer(q.CompleteWheelQuestion("左前", "胎压"), frame, now).EvidenceFields.SequenceEqual(["pressure.FL"]));
             Check(q.CompleteWheelQuestion("左前", "排名") == "排名");
             foreach (var bad in new[] { "不要告诉我左前胎多少度", "如果左前胎压低于26就进站", "左前和右后胎压是多少", "我是不是应该降低胎压", "工成师左前胎多少" })
-                Check(ZipformerSpeech.Select(bad, "工程师", q.RecognitionPhrases).Text == null);
+                Check(SenseVoiceSpeech.Select(bad, "工程师", q.RecognitionPhrases).Text == null);
             var ir = new TelemetryQueries(new Dictionary<string, string[]>(), "工程师", RacingGame.IRacing);
             Check(!ir.Answer("帮我看看四条胎各有多热", frame, now).HasVerifiedData);
             var custom = new TelemetryQueries(new Dictionary<string, string[]> { ["pressure.FL"] = ["前掌读数"] }, "工程师");
             Check(custom.Answer("请帮我查一下前掌读数", frame, now).EvidenceFields.SequenceEqual(["pressure.FL"]));
-            Check(ZipformerSpeech.Select("左前胎现在多少个psi", "工程师", custom.RecognitionPhrases).Text == null);
+            Check(SenseVoiceSpeech.Select("左前胎现在多少个psi", "工程师", custom.RecognitionPhrases).Text == null);
         });
         Test("spoken thresholds retain decimals, units, equality and freshness", () =>
         {
@@ -242,16 +243,9 @@ internal static class VoiceTests
             Check(!q.Answer("左前胎压低于27摄氏度吗", frame, now).HasVerifiedData);
             Check(!q.Answer("左前胎压低于27psi吗", frame, now.AddMinutes(1)).HasVerifiedData);
         });
-        Test("silence refuses", () => Check(VoiceCommandPolicy.Select([]).Text is null));
-        Test("low confidence refuses", () => Check(VoiceCommandPolicy.Select([("油量", .4f)]).Text is null));
-        Test("nonfinite confidence refuses", () => Check(VoiceCommandPolicy.Select([("油量", float.NaN)]).Text is null));
-        Test("multiple utterances refuse", () => Check(VoiceCommandPolicy.Select([("油量", .9f), ("胎压", .9f)]).Text is null));
-        Test("negated command refuses", () => Check(VoiceCommandPolicy.Select([("不要告诉我油量", .99f)]).Text is null));
-        Test("unrelated command refuses", () => Check(VoiceCommandPolicy.Select([("打开音乐", .99f)]).Text is null));
-        Test("custom confidence and split wake dictation", () =>
+        Test("custom wake word routes strategy questions", () =>
         {
-            Check(VoiceCommandPolicy.Select([("轮胎温度多少", .44f)], "领队", .35f).Text == "轮胎温度多少");
-            var result = VoiceCommandPolicy.Select([("领 队", .9f), ("我应该第几圈进站", .8f)], "领队", .35f);
+            var result = SenseVoiceSpeech.Select("领 队，我应该第几圈进站", "领队", TelemetryQueries.SpokenPhrases);
             Check(AiRadio.AfterWakeWord(result.Text!, "领队") == "我应该第几圈进站");
             Check(AiRadio.AfterWakeWord("不要呼叫领队", "领队") is null);
             Check(AiRadio.AfterWakeWord("工程师，进站吗", "领队") is null);
@@ -287,8 +281,8 @@ internal static class VoiceTests
             var queries = new TelemetryQueries(new Dictionary<string, string[]> { ["airTemperature"] = ["报告气温"] }, "工程师");
             Check(!queries.Answer("气温多少", s, now).HasVerifiedData);
             Check(queries.Answer("报告气温", s, now).EvidenceFields.SequenceEqual(["airTemperature"]));
-            Check(VoiceCommandPolicy.Select([("报告 气温", .9f)], vocabulary: queries.RecognitionPhrases).Text == "报告气温");
-            Check(VoiceCommandPolicy.Select([("气温多少", .9f)], vocabulary: queries.RecognitionPhrases).Text is null);
+            Check(SenseVoiceSpeech.Select("报告 气温", "工程师", queries.RecognitionPhrases).Text == "报告气温");
+            Check(SenseVoiceSpeech.Select("气温多少", "工程师", queries.RecognitionPhrases).Text is null);
             Check(queries.Answer("油量", s, now).HasVerifiedData);
         });
         Test("every configurable telemetry field has multiple spoken alternatives", () =>
@@ -301,8 +295,8 @@ internal static class VoiceTests
         });
         Test("source and units survive speech formatting", () =>
         {
-            var text = WindowsSpeech.ForSpeech("【演示数据】剩余燃油 45 L，胎压 26.5 psi。");
-            Check(text.StartsWith("演示数据") && text.Contains("升") && text.Contains("磅每平方英寸"));
+            var text = WindowsSpeech.ForSpeech("【测试数据】剩余燃油 45 L，胎压 26.5 psi。");
+            Check(text.StartsWith("测试数据") && text.Contains("升") && text.Contains("磅每平方英寸"));
         });
         Test("race summary cannot validate stale fields", () =>
         {

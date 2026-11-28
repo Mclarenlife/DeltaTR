@@ -12,10 +12,23 @@ namespace DeltaTR.App.Diagnostics;
 /// <summary>Opt-in integration smoke: exercise actual bindings, page views and native window commands.</summary>
 internal static class ShellSmoke
 {
+    internal static Telemetry.Abstractions.IGameAdapter CreateFixtureAdapter(Core.RacingGame game) => new Telemetry.ACC.SyntheticAdapter(game);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("user32.dll")]
+    private static extern int GetWindowRgn(IntPtr window, IntPtr region);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr handle);
+
     public static async Task RunAsync(MainWindow window, MainViewModel vm, string folder, Func<Window, string, Task> render, SmokeChatHandler api, string settingsFile)
     {
         async Task WaitForState(WindowState expected)
@@ -29,6 +42,28 @@ internal static class ShellSmoke
             if (!condition) throw new InvalidOperationException("Shell smoke failed: " + check);
             checks.Add("PASS " + check);
         }
+        foreach (double scale in new[] { 1.0, 1.25, 1.5 })
+        {
+            SurfaceRenderingSmoke.Check(scale);
+            checks.Add($"PASS Card silhouette and shadow at {scale:P0} raster scale");
+        }
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            var region = CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                Require(region != IntPtr.Zero && GetWindowRgn(hwnd, region) == 0 &&
+                    DwmGetWindowAttribute(hwnd, 33, out int preference, sizeof(int)) == 0 && preference == 2,
+                    "Desktop compositor owns the rounded outline without a hard GDI region");
+            }
+            finally { DeleteObject(region); }
+        }
+        else Require(window.AllowsTransparency && window.WindowFrame.OpacityMask != null,
+            "Earlier Windows uses an alpha-masked outline");
+        Require(vm.Opponents.Count > 0 && vm.SessionWeather.Contains("气温"),
+            "Radio reads weather and opponents from the connected timing fixture");
+        Require(vm.PatternScene, "New profile defaults to abstract linework");
         Require(vm.UsePitHouseBridge && vm.WheelConnectionModes.Count == 2 && vm.CanChangeWheelMode,
             "Wheel display defaults to opt-in Pit House bridge with explicit independent alternative");
         vm.UsePitHouseBridge = false;
@@ -40,9 +75,25 @@ internal static class ShellSmoke
         Require(!Settings.RadioSettings.Load(settingsFile).WheelSmartSwitch && !Settings.RadioSettings.Load(settingsFile).WheelAutoPopup,
             "Wheel smart switching and automatic popup preferences persist");
         vm.WheelSmartSwitch = true; vm.WheelAutoPopup = true;
-        Require(new Settings.RadioSettings().EffectiveEngine == Voice.SpeechEngine.Windows &&
-            System.Text.Json.JsonSerializer.Deserialize<Settings.RadioSettings>("{\"UseZipformer\":true}")!.EffectiveEngine == Voice.SpeechEngine.Zipformer,
-            "Legacy engine settings retain Windows or Zipformer");
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<Settings.RadioSettings>(
+            """{"RecognitionEngine":1,"UseZipformer":true,"WakeWord":"领队","InputThreshold":7}""")!;
+        Require(legacy.WakeWord == "领队" && legacy.InputThreshold == 7 &&
+            !System.Text.Json.JsonSerializer.Serialize(legacy).Contains("RecognitionEngine"),
+            "Legacy engine selection is ignored while radio preferences survive");
+        // Exercise the session switch and the same shortcut used from the radio workspace.
+        var radio = FindVisual<Views.RadioView>(window)!;
+        var question = vm.QuickQuestions.First();
+        var exampleButton = FindShortcutButton(radio, question);
+        Require(exampleButton is not null, "Radio quick question is reachable");
+        exampleButton!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(vm.RadioLog.Count > 0 && vm.RadioLog[0].Question == question &&
+            vm.RadioLog[0].Reply == vm.Answer, "Quick query uses normal radio route and logs one completed turn");
+        int logSize = vm.RadioLog.Count;
+        await Task.Delay(2200);
+        Require(vm.Trace.Count >= 2 && vm.Trace[^1].Speed.HasValue && vm.Trace[^1].Tyres.All(t => t.HasValue),
+            "Independent speed and four-wheel samples arrive in the workspace");
+        Require(vm.RadioLog.Count == logSize, "Telemetry refresh does not duplicate a radio turn");
+        if (vm.LightTheme) window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         foreach (var page in vm.Navigation)
         {
             window.NavigationList.SelectedItem = page;
@@ -52,17 +103,42 @@ internal static class ShellSmoke
             Require(FindVisual<UserControl>(window)?.GetType().Name == expected, "Content view: " + page.Key);
             await render(window, Path.Combine(folder, "page-" + page.Key + ".png"));
             var contentView = FindVisual<UserControl>(window);
-            var darkBackground = ((SolidColorBrush)window.Background).Color;
+            var darkBackground = ((SolidColorBrush)window.FindResource("Canvas")).Color;
             window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await render(window, Path.Combine(folder, "light-" + page.Key + ".png"));
             Require(vm.LightTheme && Settings.RadioSettings.Load(settingsFile).LightTheme &&
-                ((SolidColorBrush)window.Background).Color != darkBackground &&
+                ((SolidColorBrush)window.FindResource("Canvas")).Color != darkBackground &&
                 contentView == FindVisual<UserControl>(window) && vm.SelectedPage == page,
                 "Light theme persists and preserves the open view: " + page.Key);
             window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(!vm.LightTheme && ((SolidColorBrush)window.Background).Color == darkBackground,
+            Require(!vm.LightTheme && ((SolidColorBrush)window.FindResource("Canvas")).Color == darkBackground,
                 "Dark theme restores: " + page.Key);
         }
+        await EditorNavigationSmoke.RunAsync(window, vm);
+        vm.SelectedPage = vm.Navigation.Single(page => page.Key == "overview");
+        await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
+        var overview = FindVisual<Views.OverviewView>(window)!;
+        overview.LayoutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        await render(window, Path.Combine(folder, "custom-panels.png"));
+        foreach (var item in overview.LayoutChoices.Items)
+        {
+            var container = overview.LayoutChoices.ItemContainerGenerator.ContainerFromItem(item)!;
+            FindVisual<CheckBox>(container)!.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+        }
+        window.UpdateLayout();
+        Require(vm.OverviewEmpty && !overview.SpeedTile.IsVisible && !overview.TrendTile.IsVisible &&
+            overview.LayoutButton.IsVisible, "All dashboard data panels can be hidden without losing the layout editor");
+        vm.OverviewPanels["trend"].Shown = true;
+        window.UpdateLayout();
+        Require(overview.TrendTile.IsVisible && Math.Abs(overview.TrendTile.ActualWidth - overview.DetailGrid.ActualWidth) < 1,
+            "Single remaining dashboard panel expands across the available space");
+        overview.RestoreLayoutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(vm.OverviewPanels.Values.All(p => p.Shown), "Restore default dashboard panels");
+        vm.OverviewPanels["fuel"].Shown = false;
+        Require(Settings.RadioSettings.Load(settingsFile).HiddenOverviewPanels["ACC"].SequenceEqual(["fuel"]),
+            "Dashboard preference persists for selected simulator");
+        checks.Add("PASS Phrase selection, strategy preferences and automation editor navigation");
         vm.SelectedPage = vm.Navigation.Single(page => page.Key == "vocabulary");
         vm.VocabularyFilter = "刹车温度";
         Require(vm.FilteredVocabulary.Count == 5, "Search finds aggregate and four individual brake temperatures");
@@ -90,7 +166,7 @@ internal static class ShellSmoke
         vm.SaveVocabularyCommand.Execute(null);
         Require(Settings.RadioSettings.Load(settingsFile).PhraseOverrides["airTemperature"].Contains("报告气温"), "Vocabulary aliases persist");
         await vm.SubmitQuestionAsync("报告气温");
-        Require(vm.Answer.Contains("气温") && vm.Answer.Contains("【演示数据】"), "Custom alias queries the selected metric");
+        Require(vm.Answer.Contains("气温") && vm.Answer.Contains("【测试数据】"), "Custom alias queries the selected metric");
         await vm.SubmitQuestionAsync("左前胎多少");
         Require(vm.Answer.Contains("左前胎温还是胎压"), "Ask which tyre reading the driver needs");
         await vm.SubmitQuestionAsync("胎压");
@@ -103,20 +179,39 @@ internal static class ShellSmoke
         Require(!Settings.RadioSettings.Load(settingsFile).PhraseOverrides.ContainsKey("airTemperature"), "Restore built-in aliases");
         vm.SelectedPage = vm.Navigation.Single(page => page.Key == "overlay");
         await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
-        await vm.StartAsync(true);
+        await vm.StartAsync(CreateFixtureAdapter);
         await Task.Delay(350);
         vm.ToggleOverlayCommand.Execute(null);
         var overlay = Application.Current.Windows.OfType<RadioOverlay>().Single();
         await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
-        Require(!vm.BubbleVisible && overlay.IsVisible && overlay.Surface.Avatar.IsVisible &&
+        Require(vm.OverlayPhase == "idle" && !vm.BubbleVisible && overlay.IsVisible && overlay.Surface.Avatar.IsVisible &&
             overlay.Surface.Bubble.Visibility == Visibility.Collapsed, "Connected idle shows only the avatar");
+        Point DialCenter() => overlay.Surface.Avatar.PointToScreen(
+            new Point(overlay.Surface.Avatar.ActualWidth / 2, overlay.Surface.Avatar.ActualHeight / 2));
+        var anchor = await overlay.Dispatcher.InvokeAsync(DialCenter, DispatcherPriority.ApplicationIdle);
+        var handle = new WindowInteropHelper(overlay).Handle;
+        // WM_MOUSEACTIVATE with HTCLIENT / WM_LBUTTONDOWN. Query the window procedure without sending a real click.
+        Require(SendMessage(handle, 0x21, handle, new IntPtr((0x0201 << 16) | 1)) == new IntPtr(3),
+            "Clicking the overlay requests MA_NOACTIVATE");
         await vm.StopAsync();
-        Require(vm.BubbleVisible && vm.BubbleText == "未连接", "Disconnected bubble");
-        await vm.StartAsync(true);
+        await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
+        Require(vm.OverlayPhase == "offline" && overlay.Surface.Bubble.IsVisible &&
+            overlay.Surface.Message.Text == "未连接", "Disconnected desktop overlay shows its short status");
+        // The short offline caption fits either side of the initial anchor, well inside the monitor work area.
+        foreach (var side in new[] { "Left", "Right" })
+        {
+            vm.TextPlacement = side;
+            var center = await overlay.Dispatcher.InvokeAsync(DialCenter, DispatcherPriority.ApplicationIdle);
+            Require((center - anchor).Length <= 2, $"Dial stays anchored in physical pixels with short caption on {side}");
+        }
+        await vm.StartAsync(CreateFixtureAdapter);
         await Task.Delay(350);
         Require(!vm.BubbleVisible, "Reconnect clears the disconnected bubble");
+        var reconnectedCenter = await overlay.Dispatcher.InvokeAsync(DialCenter, DispatcherPriority.ApplicationIdle);
+        Require((reconnectedCenter - anchor).Length <= 2, "Collapsing the bubble preserves the dial anchor");
         vm.Question = "轮胎温度多少";
-        Require(vm.OverlayStatus.Contains("正在输入") && vm.BubbleText == vm.Question, "Overlay shows draft while typing");
+        Require(vm.OverlayPhase == "typing" && vm.OverlayCaption == "车手输入" &&
+            vm.BubbleText == vm.Question, "Overlay shows driver role and draft while typing");
         Require(overlay.IsVisible && overlay.Topmost && !overlay.ShowActivated, "Independent topmost conversation window");
         var origin = overlay.PointToScreen(new Point(0, 0));
         Require(GetWindowRect(new WindowInteropHelper(overlay).Handle, out var bounds) && Math.Abs(origin.Y - bounds.Top) <= 1,
@@ -137,28 +232,52 @@ internal static class ShellSmoke
                     Grid.GetRow(surface.Bubble) == (layout.Key == "Bottom" ? 1 : 0) &&
                     Grid.GetColumn(surface.Avatar) == (layout.Key == "Left" ? 1 : 0) &&
                     Grid.GetRow(surface.Avatar) == (layout.Key == "Top" ? 1 : 0), "Text placement " + layout.Key);
-                Require(surface.Avatar.Width == 120 && surface.Bubble.LayoutTransform.Value.M11 == .8, "Independent avatar and bubble scales");
+                Require(Math.Abs(surface.Avatar.Width - 92.5) < .001 && surface.Bubble.LayoutTransform.Value.M11 == .8,
+                    "Independent dial and transcript scales");
                 Require(Math.Abs(surface.Transcript.Opacity - .72) < .001 && Math.Abs(surface.Avatar.Opacity - .85) < .001 &&
                     Math.Abs(surface.Backdrop.Opacity - .30) < .001, "Three independent opacity bindings");
             }
         }
         vm.TextPlacement = "Right";
-        var avatar = overlay.Surface.Avatar;
-        var idleFrame = CaptureAvatar(avatar);
-        avatar.DataContext = new { IsListening = true, AudioLevel = 88, AvatarAlpha = .85, AvatarSide = 120d };
-        await Task.Delay(320);
-        Require(avatar.Listening && avatar.Level == 88 && !idleFrame.SequenceEqual(CaptureAvatar(avatar)),
-            "Crystal renders different geometry with simulated held PTT and input level");
-        await render(overlay, Path.Combine(folder, "overlay-listening.png"));
-        avatar.ClearValue(FrameworkElement.DataContextProperty);
+        // Capture the production appearance at its default dimensions. The edited profile is restored below.
+        vm.AvatarSizePercent = vm.BubbleSizePercent = vm.TextOpacityPercent = vm.AvatarOpacityPercent = vm.BackdropOpacityPercent = 100;
+        var surfaceView = overlay.Surface;
+        var avatar = surfaceView.Avatar;
         await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
-        Require(!avatar.Listening && avatar.Level == 0, "Crystal returns to live idle state");
+        var quietFrame = CaptureAvatar(avatar);
+        surfaceView.DataContext = new
+        {
+            vm.LightTheme, vm.DesktopStyle, vm.AvatarSide, vm.BubbleScale, vm.TextAlpha, vm.AvatarAlpha, vm.BackdropAlpha, vm.TextPlacement,
+            IsListening = true, AudioLevel = 88d, BubbleVisible = true, OverlayPhase = "listen",
+            OverlayCaption = "正在收音", BubbleText = "松开讲话键发送"
+        };
+        try
+        {
+            await Task.Delay(240);
+            Require(avatar.Listening && avatar.Level == 88 && avatar.Phase == "listen" &&
+                surfaceView.Caption.Text == "正在收音" && !quietFrame.SequenceEqual(CaptureAvatar(avatar)),
+                "Listening fixture changes the rendered radio signal and caption");
+            await render(overlay, Path.Combine(folder, "overlay-listening-fixture.png"));
+        }
+        finally { surfaceView.ClearValue(FrameworkElement.DataContextProperty); }
+        await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
+        Require(!avatar.Listening && avatar.Phase == vm.OverlayPhase && avatar.Level == 0, "Dial returns to the live input state");
         await vm.SubmitQuestionAsync("工程师，我应该第几圈进站");
         Require(vm.VoiceStatus == "AI 尚未配置", "Wake request without API gives setup guidance");
         await vm.SubmitQuestionAsync("轮胎温度多少");
-        Require(vm.Answer.Contains("胎温") && vm.Answer.Contains("演示数据"), "Ordinary question uses local telemetry");
-        await render(overlay, Path.Combine(folder, "overlay-window.png"));
-        Require(FindVisual<TextBlock>(overlay) is not null && overlay.DataContext == vm, "Overlay shares live radio state");
+        Require(vm.Answer.Contains("胎温") && vm.Answer.Contains("测试数据"), "Ordinary question uses local telemetry");
+        await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
+        Require(surfaceView.Caption.Text == "比赛工程师" && surfaceView.Message.Text == vm.Answer &&
+            avatar.Phase == "reply" && overlay.DataContext == vm, "Engineer reply reaches the native caption, transcript and dial");
+        var darkInk = ((SolidColorBrush)surfaceView.Message.Foreground).Color;
+        Require(!avatar.LightTheme, "Dial starts in the active dark theme");
+        await render(overlay, Path.Combine(folder, "overlay-reply-dark.png"));
+        vm.LightMode = true;
+        await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
+        Require(avatar.LightTheme && darkInk != ((SolidColorBrush)surfaceView.Message.Foreground).Color,
+            "Switching theme changes both dial and message ink in the open overlay");
+        await render(overlay, Path.Combine(folder, "overlay-reply-light.png"));
+        vm.DarkMode = true;
         await Task.Delay(TimeSpan.FromSeconds(8.5));
         Require(!vm.BubbleVisible && overlay.IsVisible && overlay.Surface.Avatar.IsVisible &&
             overlay.Surface.Bubble.Visibility == Visibility.Collapsed, "Reply expires while the avatar stays visible");
@@ -169,6 +288,19 @@ internal static class ShellSmoke
         Require(vm.Answer != firstReading && vm.Answer.Contains("左前胎温"), "Tyre reading follows new samples without another question");
         await vm.SubmitQuestionAsync("左前胎温");
         Require(vm.Answer != firstReading && vm.BubbleText == vm.Answer, "Repeated tyre question reads the current sample");
+        var longAlert = string.Concat(Enumerable.Repeat("前方出现黄旗，请保持车距，留意赛道指示。", 18));
+        vm.PresentRaceMessage(longAlert);
+        await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
+        var scroll = surfaceView.MessageScroll;
+        Require(avatar.Phase == "alert" && surfaceView.Caption.Text == "赛事提醒" &&
+            surfaceView.Message.Text == longAlert && surfaceView.Message.TextWrapping == TextWrapping.Wrap &&
+            scroll.ScrollableHeight > 0 && scroll.ScrollableWidth < 1,
+            "Long race alert wraps and scrolls vertically in the native bubble");
+        scroll.ScrollToEnd();
+        await window.Dispatcher.InvokeAsync(overlay.UpdateLayout, DispatcherPriority.ContextIdle);
+        Require(Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) <= 1, "Last line of the long alert is reachable");
+        vm.AvatarSizePercent = 125; vm.BubbleSizePercent = 80;
+        vm.TextOpacityPercent = 72; vm.AvatarOpacityPercent = 85; vm.BackdropOpacityPercent = 30;
         overlay.Close();
         Require(vm.OverlayButtonText == "开启屏显", "Closing overlay resets switch");
         vm.SelectedPage = vm.Navigation.Single(p => p.Key == "settings");
@@ -197,6 +329,21 @@ internal static class ShellSmoke
             Require(vm.AudioLevel == 0 && vm.TestMicrophoneLabel == "测试麦克风", "Meter stops and clears");
         }
         var settingsView = FindVisual<Views.SettingsView>(window)!;
+        settingsView.Categories.SelectedIndex = 5;
+        settingsView.UpdateLayout();
+        Require(settingsView.PatternChoice.IsVisible && settingsView.PatternChoice.IsChecked == true, "Theme category opens on the abstract background");
+        settingsView.PhotoChoice.IsChecked = true;
+        Require(vm.PhotoScene && Settings.RadioSettings.Load(settingsFile).PhotoScene, "Photographic theme is selected and saved");
+        await render(window, Path.Combine(folder, "theme-settings.png"));
+        vm.SelectedPage = vm.Navigation.Single(p => p.Key == "radio");
+        await render(window, Path.Combine(folder, "photo-radio.png"));
+        vm.SelectedPage = vm.Navigation.Single(p => p.Key == "settings");
+        await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
+        settingsView = FindVisual<Views.SettingsView>(window)!;
+        settingsView.Categories.SelectedIndex = 5;
+        settingsView.PatternChoice.IsChecked = true;
+        Require(vm.PatternScene && !Settings.RadioSettings.Load(settingsFile).PhotoScene, "Pattern selection restores the background");
+        settingsView.Categories.SelectedIndex = 0;
         string savedWakeWord = vm.WakeWordEdit;
         vm.WakeWordEdit = "测试草稿";
         window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -206,6 +353,8 @@ internal static class ShellSmoke
         window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         async Task CheckInputsAsync(Views.SettingsView controlsView)
         {
+            controlsView.Categories.SelectedIndex = 0;
+            controlsView.UpdateLayout();
             var picker = controlsView.AlertGameSelector;
             var originalSelection = picker.SelectedIndex;
             picker.BringIntoView();
@@ -241,6 +390,8 @@ internal static class ShellSmoke
             Require(System.Windows.Input.Mouse.Captured == null, "Closing dropdown releases mouse capture");
             picker.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, originalSelection);
             var originalThreshold = vm.InputThreshold;
+            controlsView.Categories.SelectedIndex = 1;
+            controlsView.UpdateLayout();
             controlsView.InputThresholdSlider.BringIntoView();
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
             controlsView.InputThresholdSlider.SetCurrentValue(System.Windows.Controls.Primitives.RangeBase.ValueProperty, 20d);
@@ -258,16 +409,10 @@ internal static class ShellSmoke
         settingsView.AlertGameSelector.SelectedItem = vm.SelectedGame;
         Require(settingsView.YellowAlertChoice.IsChecked == true, "Current game's yellow flag choice stays enabled");
         // Hold a sample constant so that only dragging the settings slider can change the gate.
-        settingsView.SenseVoiceEngineChoice.IsChecked = true;
-        Require(vm.UseSenseVoice && vm.CanTalk && !vm.UseWindowsRecognition && !vm.UseZipformer &&
-            Settings.RadioSettings.Load(settingsFile).EffectiveEngine == Voice.SpeechEngine.SenseVoice,
-            "SenseVoice selection activates and persists");
-        settingsView.SenseVoiceEngineChoice.BringIntoView();
+        Require(vm.CanTalk && vm.RecognitionDescription.Contains("SenseVoice"), "Offline recognizer available");
+        settingsView.Categories.SelectedIndex = 1;
+        settingsView.UpdateLayout();
         await render(window, Path.Combine(folder, "sensevoice-settings.png"));
-        settingsView.ZipformerEngineChoice.IsChecked = true;
-        Require(vm.UseZipformer && vm.CanTalk && Settings.RadioSettings.Load(settingsFile).UseZipformer, "Zipformer selection activates and persists");
-        settingsView.WindowsEngineChoice.IsChecked = true;
-        Require(vm.UseWindowsRecognition && !Settings.RadioSettings.Load(settingsFile).UseZipformer, "Switch back to Windows recognition");
         var previousThreshold = vm.InputThreshold;
         vm.AudioLevel = 11.75;
         settingsView.InputThresholdSlider.Value = 12;
@@ -278,14 +423,16 @@ internal static class ShellSmoke
             vm.InputThreshold == 11, "Dragging the threshold accepts the same sample immediately");
         vm.AudioLevel = 0;
         settingsView.InputThresholdSlider.Value = previousThreshold;
-        settingsView.ImperialChoice.IsChecked = true;
+        settingsView.ImperialChoice.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
         Require(Settings.RadioSettings.Load(settingsFile).ImperialUnits && vm.Speed.Contains("mph") &&
             vm.Wheels.All(w => w.Values.Contains("°F") && w.Values.Contains("psi")), "Imperial switch refreshes dashboard and persists");
         await vm.SubmitQuestionAsync("气温");
         Require(vm.Answer.Contains("75.2 °F"), "Radio temperature in Fahrenheit");
-        settingsView.MetricChoice.IsChecked = true;
-        Require(vm.Answer.Contains("24.0 °C") && vm.Wheels.All(w => w.Values.Contains("psi")) &&
-            !Settings.RadioSettings.Load(settingsFile).ImperialUnits, "Metric switch updates local reply and tyre readings");
+        settingsView.MetricChoice.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+        await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
+        var metricPersisted = !Settings.RadioSettings.Load(settingsFile).ImperialUnits;
+        Require(vm.Answer.Contains("24.0 °C") && vm.Wheels.All(w => w.Values.Contains("psi")) && metricPersisted,
+            $"Metric switch updates local reply and tyre readings (answer={vm.Answer}, metric saved={metricPersisted})");
         settingsView.BindTalkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         using (var controllers = new Input.WheelButtons())
         {
@@ -310,6 +457,8 @@ internal static class ShellSmoke
         { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
         settingsView.BindTalkButton.RaiseEvent(keyPress);
         Require(Settings.RadioSettings.Load(settingsFile).PushToTalkBinding == Input.TalkBinding.Keyboard(0x78) && vm.TalkLabel.Contains("F9"), "Selected talk key applies and persists");
+        settingsView.Categories.SelectedIndex = 4;
+        settingsView.UpdateLayout();
         FindVisual<Expander>(window)!.IsExpanded = true;
         vm.FieldFilter = "pressure."; vm.CompactTables = true;
         await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.ContextIdle);
@@ -354,7 +503,7 @@ internal static class ShellSmoke
         await vm.SubmitQuestionAsync("工程师，我应该第几圈进站");
         Require(api.Requests == 0, "Former wake word cannot send to API");
         await vm.SubmitQuestionAsync("队长，我应该第几圈进站");
-        Require(api.Requests == 1 && vm.Answer.Contains("每圈油耗") && vm.Answer.StartsWith("【演示数据】"), "Custom wake routes to API and labels reply");
+        Require(api.Requests == 1 && vm.Answer.Contains("每圈油耗") && vm.Answer.StartsWith("【测试数据】"), "Custom wake routes to API and labels reply");
         await vm.SubmitQuestionAsync("队长，为什么");
         Require(api.Requests == 2 && api.LastBody.Contains("assistant"), "AI follow-up includes prior conversation");
         vm.SelectedPage = vm.Navigation.Single(p => p.Key == "strategy");
@@ -411,7 +560,7 @@ internal static class ShellSmoke
         vm.SelectedPage = vm.Navigation[0];
         vm.LiveCommand.Execute(null);
         await Task.Delay(1100);
-        Require(vm.ConnectLabel == "重新检测 ACC" && vm.Notice == vm.SourceDescription, "Connect action switches from demo and reports actual state");
+        Require(vm.ConnectLabel == "重新检测 ACC" && vm.Notice == vm.SourceDescription, "Connect action switches from the test fixture and reports actual state");
         checks.Add(vm.SourceLabel + " · " + vm.SourceDescription);
         if (Environment.GetCommandLineArgs().Contains("--smoke-live-tyres"))
         {
@@ -430,12 +579,13 @@ internal static class ShellSmoke
             window.GamePicker.SelectedItem = vm.Games.Single(g => g.Id == game);
             for (var i = 0; i < 100 && (!vm.HasGame || vm.SelectedGame.Id != game); i++) await Task.Delay(20);
             Require(vm.HasGame && vm.SelectedGame.Id == game && !vm.AccFeatures, "Sidebar activates " + game);
+            Require(vm.OverviewPanels["fuel"].Shown, "Dashboard panel visibility is isolated for " + game);
             Require(vm.VocabularyFields.All(f => !f.Key.StartsWith("UDP.")), "ACC broadcast vocabulary hidden in " + game);
-            await vm.StartAsync(true); await Task.Delay(350);
+            await vm.StartAsync(CreateFixtureAdapter); await Task.Delay(350);
             await vm.SubmitQuestionAsync(game == Core.RacingGame.LMU ? "胎压" : "左前冷胎压多少");
-            Require(vm.Answer.Contains("psi") && vm.Answer.Contains("演示数据"), "Per-game tyre query in " + game);
+            Require(vm.Answer.Contains("psi") && vm.Answer.Contains("测试数据"), "Per-game tyre query in " + game);
             await vm.SubmitQuestionAsync("前车是谁");
-            Require(vm.Answer.Contains("示例前车车手") && vm.Answer.Contains("演示数据"), "Local race reports in " + game);
+            Require(vm.Answer.Contains("示例前车车手") && vm.Answer.Contains("测试数据"), "Local race reports in " + game);
             checks.Add($"{game} vocabulary: {vm.VocabularyFields.Count} query items");
             await render(window, Path.Combine(folder, $"radio-{game}.png"));
             vm.SelectedField = vm.VocabularyFields.Single(f => f.Key == "fuel");
@@ -462,7 +612,9 @@ internal static class ShellSmoke
                     $"Simulated yellow reaches the radio and overlay without replacing the driver's query (alert={vm.LastRaceAlert}, bubble={vm.BubbleText}, answer={vm.Answer})");
             }
         }
-        await vm.SelectGameAsync(acc); await vm.StartAsync(true); await Task.Delay(300);
+        await vm.SelectGameAsync(acc); await vm.StartAsync(CreateFixtureAdapter); await Task.Delay(300);
+        Require(!vm.OverviewPanels["fuel"].Shown, "Dashboard restores ACC panel selection on return");
+        vm.RestoreOverviewPanels();
         await vm.SubmitQuestionAsync("勒芒剩油");
         Require(vm.Answer.Contains("未匹配"), "LMU custom phrases do not leak into ACC");
         vm.SelectedPage = vm.Navigation.Single(p => p.Key == "automation");
@@ -486,7 +638,7 @@ internal static class ShellSmoke
         vm.SelectedAction = vm.ActionSequence[1];
         vm.MoveAutomationActionDownCommand.Execute(null);
         vm.SaveAutomationCommand.Execute(null);
-        await vm.StartAsync(true);
+        await vm.StartAsync(CreateFixtureAdapter);
         for (int i = 0; i < 65 && !vm.AutomationStatus.Contains("头车"); i++) await Task.Delay(200);
         Require(vm.AutomationStatus.Contains("上次执行") && vm.LastRaceAlert.Contains("12.4 秒") &&
             vm.LastRaceAlert.Contains("1.8 秒"), "Periodic automation reaches the normal radio and overlay pipeline");
@@ -502,14 +654,14 @@ internal static class ShellSmoke
         Require(vm.StrategyInstructions.Contains("先给结论") && !vm.ShowTyreAnalysis,
             "Strategy preferences restore when returning to the game");
         await vm.SelectGameAsync(vm.Games[0]);
-        Require(!vm.HasGame && !vm.CanTalk && !window.GameWorkspace.IsVisible && !vm.DemoCommand.CanExecute(null),
+        Require(!vm.HasGame && !vm.CanTalk && !window.GameWorkspace.IsVisible && !vm.LiveCommand.CanExecute(null),
             "Clearing the game locks the workspace and PTT");
         await render(window, Path.Combine(folder, "choose-game.png"));
         await vm.SelectGameAsync(acc);
         await File.WriteAllLinesAsync(Path.Combine(folder, "shell-smoke.log"), checks);
     }
 
-    private static byte[] CaptureAvatar(Views.IceCrystal avatar)
+    private static byte[] CaptureAvatar(FrameworkElement avatar)
     {
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)avatar.ActualWidth, (int)avatar.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         avatar.UpdateLayout();
@@ -522,6 +674,14 @@ internal static class ShellSmoke
         var pixels = new byte[stride * bitmap.PixelHeight];
         bitmap.CopyPixels(pixels, stride, 0);
         return pixels;
+    }
+
+    private static Button? FindShortcutButton(DependencyObject node, string question)
+    {
+        if (node is Button { Content: string text } button && text == question) return button;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindShortcutButton(VisualTreeHelper.GetChild(node, i), question) is { } found) return found;
+        return null;
     }
 
     private static T? FindVisual<T>(DependencyObject parent) where T : DependencyObject

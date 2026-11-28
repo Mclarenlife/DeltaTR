@@ -12,7 +12,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
     var options = new Dictionary<string, string?>();
-    var flags = new HashSet<string> { "--help", "--demo", "--analyze" };
+    var flags = new HashSet<string> { "--help", "--analyze" };
     var valued = new HashSet<string> { "--record", "--replay", "--csv", "--report", "--calibration", "--duration", "--hz", "--speed", "--query" };
     for (var i = 0; i < args.Length; i++)
     {
@@ -26,7 +26,6 @@ try
     {
         Console.WriteLine("DeltaTR ACC Telemetry Probe 0.1.1\n" +
             "默认读取真实 ACC；Ctrl+C 安全结束。\n" +
-            "--demo                  使用明确标注的合成数据\n" +
             "--record <file.jsonl>    录制，不覆盖已有文件\n" +
             "--replay <file.jsonl>    按原始单调时间回放\n" +
             "--csv <file.csv>         与 --replay 合用，导出长表\n" +
@@ -47,7 +46,6 @@ try
             throw new ArgumentException($"{name} 必须在 {min} 到 {max} 之间。");
         return value;
     }
-    if (options.ContainsKey("--demo") && options.ContainsKey("--replay")) throw new ArgumentException("--demo 与 --replay 不能同时使用。");
     if (options.ContainsKey("--record") && options.ContainsKey("--replay")) throw new ArgumentException("回放不能同时录制。");
     if (options.ContainsKey("--csv") && !options.ContainsKey("--replay")) throw new ArgumentException("--csv 需要 --replay 输入。");
     if (options.ContainsKey("--analyze") && (!options.ContainsKey("--replay") || options.ContainsKey("--csv") || options.ContainsKey("--query")))
@@ -80,7 +78,7 @@ try
         else await foreach (var snapshot in JsonlRecording.ReplayAsync(input, speed, stop.Token)) Show(snapshot, true);
         return 0;
     }
-    using IGameAdapter adapter = options.ContainsKey("--demo") ? new SyntheticAdapter() : new AccAdapter(CalibrationProfile.Load(Get("--calibration")));
+    using IGameAdapter adapter = new AccAdapter(CalibrationProfile.Load(Get("--calibration")));
     await using var recorder = Get("--record") is { } path ? new JsonlRecorder(path) : null;
     using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1 / hz));
     long lastDisplayed = -1000;

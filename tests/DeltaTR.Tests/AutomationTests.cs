@@ -116,6 +116,12 @@ internal static class AutomationTests
         var demo = SyntheticAdapter.Create(0, 0, Start, game: RacingGame.IRacing);
         var result = RadioAutomation.Render(cold, demo, Start, reports, false);
         Require(!result.Contains("未匹配") && result.Contains("psi") && result.Contains("°C"), "iRacing uses cold pressure and measured tyre channels");
+        var driverVocabulary = new TelemetryQueries(new Dictionary<string,string[]> { ["pitTemp"] = ["查看维修区轮胎测量"] },
+            "工程师", RacingGame.IRacing, demo.Native?.Catalog);
+        Require(RadioAutomation.Render(cold, demo, Start, reports, false, driverVocabulary) == result,
+            "Scheduled actions still read their fields with customized voice mappings");
+        Require(RadioAutomation.Render(cold, demo, Start, reports, true, driverVocabulary) ==
+            RadioAutomation.Render(cold, demo, Start, reports, true), "Shared vocabulary preserves imperial automation replies");
     }
 
     internal static void RuleChanges()

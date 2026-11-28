@@ -13,21 +13,35 @@ public sealed partial class MainViewModel
     private RadioSettings activeSettings = new();
     public bool LightTheme => activeSettings.LightTheme;
     public string ThemeSwitchLabel => LightTheme ? "切换为深色" : "切换为浅色";
-    internal void ToggleTheme()
+    public bool LightMode { get => LightTheme; set { if (value) SetAppearance(true, PhotoScene); } }
+    public bool DarkMode { get => !LightTheme; set { if (value) SetAppearance(false, PhotoScene); } }
+    public bool PhotoScene { get => activeSettings.PhotoScene; set { if (value) SetAppearance(LightTheme, true); } }
+    public bool PatternScene { get => !PhotoScene; set { if (value) SetAppearance(LightTheme, false); } }
+    internal void ToggleTheme() => SetAppearance(!LightTheme, PhotoScene);
+
+    private void SetAppearance(bool light, bool photo)
     {
-        var next = activeSettings with { LightTheme = !LightTheme };
+        if (light == LightTheme && photo == PhotoScene) return;
+        bool modeChanged = light != LightTheme;
+        var next = activeSettings with { LightTheme = light, PhotoScene = photo };
         try { next.Save(settingsPath); }
-        catch (Exception e) { Notice = "外观设置保存失败：" + e.Message; return; }
+        catch (Exception e) { ReportActionResult("外观设置保存失败：" + e.Message); return; }
         activeSettings = next;
-        Changed(nameof(LightTheme));
-        Changed(nameof(ThemeSwitchLabel));
+        if (modeChanged)
+        {
+            Changed(nameof(LightTheme)); Changed(nameof(LightMode)); Changed(nameof(DarkMode));
+            Changed(nameof(ThemeSwitchLabel));
+        }
+        else { Changed(nameof(PhotoScene)); Changed(nameof(PatternScene)); }
     }
     public TalkBinding SelectedTalkKey { get; private set; } = TalkBinding.Keyboard(0x77);
     public bool BindingInput { get; private set; }
     internal int BindingRevision { get; private set; }
     public string BindButtonLabel => BindingInput ? "取消绑定" : "重新绑定";
     public string BoundDeviceLabel => SelectedTalkKey.ToString();
-    public string TalkHint => UseSmartWheelButton ? $"{SelectedTalkKey} · 短按切换画面，长按 0.5 秒讲话，松开发送" : $"按住 {SelectedTalkKey} 讲话，松开发送";
+    public string TalkHint => AiConversation ? $"AI 对话 · 长按 {SelectedTalkKey} 讲话，无需唤醒词；双击退出" :
+        SelectedTalkKey.DeviceId.HasValue ? $"{SelectedTalkKey} · 双击 AI 对话，长按 0.5 秒讲话，松开发送" + (UseSmartWheelButton ? "；短按切换画面" : "") :
+        UseSmartWheelButton ? $"{SelectedTalkKey} · 短按切换画面，长按 0.5 秒讲话，松开发送" : $"按住 {SelectedTalkKey} 讲话，松开发送";
     public string BindingHelp { get; private set; } = "";
     internal void SetBindingHelp(string message)
     {
@@ -67,11 +81,12 @@ public sealed partial class MainViewModel
         try { next.Save(settingsPath); }
         catch (Exception e)
         {
-            Notice = "显示单位保存失败：" + e.Message;
+            ReportActionResult("显示单位保存失败：" + e.Message);
             Changed(nameof(ImperialUnits)); Changed(nameof(MetricUnits));
             return;
         }
         activeSettings = next;
+        Changed(nameof(SpeedUnit)); Changed(nameof(ThermalUnit));
         Changed(nameof(ImperialUnits)); Changed(nameof(MetricUnits));
         CancelVoice();
         Refresh();
@@ -82,7 +97,7 @@ public sealed partial class MainViewModel
     private AudioDevice? selectedInput, selectedOutput;
     private string settingsStatus = "设备与阈值即时生效，点击保存可供下次使用。";
     private string lastInput = "按住讲话键说一句话，松开查看输入与识别结果。";
-    private int inputThreshold = 2, confidence = 35;
+    private int inputThreshold = 2;
     public List<AudioDevice> InputDevices { get; private set; } = [];
     public List<AudioDevice> OutputDevices { get; private set; } = [];
     public AudioDevice? SelectedInput
@@ -94,26 +109,6 @@ public sealed partial class MainViewModel
     {
         get => selectedOutput;
         set { selectedOutput = value; speech.OutputDeviceNumber = value?.Number ?? -1; Changed(); }
-    }
-    public bool UseWindowsRecognition { get => activeSettings.EffectiveEngine == SpeechEngine.Windows; set { if (value) SetEngine(SpeechEngine.Windows); } }
-    public bool UseZipformer { get => activeSettings.EffectiveEngine == SpeechEngine.Zipformer; set { if (value) SetEngine(SpeechEngine.Zipformer); } }
-    public bool UseSenseVoice { get => activeSettings.EffectiveEngine == SpeechEngine.SenseVoice; set { if (value) SetEngine(SpeechEngine.SenseVoice); } }
-    private void SetEngine(SpeechEngine engine)
-    {
-        if (engine == activeSettings.EffectiveEngine) return;
-        try
-        {
-            var next = activeSettings with { RecognitionEngine = engine, UseZipformer = engine == SpeechEngine.Zipformer };
-            next.Save(settingsPath);
-            activeSettings = next;
-            CancelVoice();
-            if (engine != SpeechEngine.Zipformer) _ = zipformer.UnloadAsync();
-            if (engine != SpeechEngine.SenseVoice) _ = senseVoice.UnloadAsync();
-            SettingsStatus = "识别引擎已切换并保存。";
-        }
-        catch (Exception e) { SettingsStatus = "无法保存识别引擎：" + e.Message; }
-        Changed(nameof(UseWindowsRecognition)); Changed(nameof(UseZipformer)); Changed(nameof(UseSenseVoice));
-        Changed(nameof(RecognitionDescription)); Changed(nameof(CanTalk));
     }
     private bool enhanceVoice, reduceNoise;
     public bool EnhanceVoice
@@ -133,12 +128,11 @@ public sealed partial class MainViewModel
     }
 
     public int InputThreshold { get => inputThreshold; set { inputThreshold = Math.Clamp(value, 0, 100); Changed(); RefreshInputMeter(); } }
-    public int Confidence { get => confidence; set { confidence = Math.Clamp(value, 1, 100); Changed(); } }
     public string WakeWordEdit { get; set; } = "工程师";
     public string ApiAddress { get; set; } = "";
     public string ApiModel { get; set; } = "";
     public string ApiKeyEdit { get; set; } = "";
-    public string WakeHint => $"说“{activeSettings.WakeWord}，我应该第几圈进站”咨询 AI。每次 AI 提问都以唤醒词开头。";
+    public string WakeHint => $"说“{activeSettings.WakeWord}，我应该第几圈进站”咨询 AI。也可双击方向盘语音键开启免唤醒词 AI 对话。";
     public string SettingsStatus { get => settingsStatus; private set { settingsStatus = value; Changed(); } }
     public string LastInput { get => lastInput; private set { lastInput = value; Changed(); } }
     public ICommand SaveSettingsCommand { get; private set; } = null!;
@@ -160,7 +154,6 @@ public sealed partial class MainViewModel
         EnhanceVoice = activeSettings.EnhanceVoice;
         ReduceNoise = activeSettings.ReduceNoise;
         InputThreshold = activeSettings.InputThreshold;
-        Confidence = activeSettings.Confidence;
         Volume = activeSettings.Volume;
         LoadOverlayStyle();
         RefreshDevices(activeSettings.InputName, activeSettings.OutputName);
@@ -180,13 +173,14 @@ public sealed partial class MainViewModel
             var nextQueries = new TelemetryQueries(CurrentPhrases, word, SelectedGame.Id ?? Core.RacingGame.ACC, currentCatalog);
             var next = WithOverlayStyle(activeSettings) with { InputName = SelectedInput?.Name ?? "", OutputName = SelectedOutput?.Name ?? "",
                 EnhanceVoice = EnhanceVoice, ReduceNoise = ReduceNoise,
-                InputThreshold = InputThreshold, Confidence = Confidence, Volume = Volume, WakeWord = word,
+                InputThreshold = InputThreshold, Volume = Volume, WakeWord = word,
                 Address = address, Model = model, ProtectedKey = RadioSettings.Encrypt(key) };
             next.Save(settingsPath);
             CancelVoice();
             activeSettings = next;
             activeKey = key;
-            queries = nextQueries;
+            activeQueries = nextQueries;
+            Changed(nameof(FilteredVocabulary));
             Changed(nameof(PhraseEditor));
             Changed(nameof(WakeHint));
             SettingsStatus = "已保存，新的设置已生效。";

@@ -37,7 +37,7 @@ def screen_mask():
     return Image.fromarray(rgba)
 
 
-def render_frames():
+def render_frames(colors=None):
     x, y, distance = screen_geometry()
     # Clockwise arc length from the top midpoint, including each circular corner.
     flat_x = SIZE[0] / 2 - SCREEN_INSET - CORNER_RADIUS
@@ -52,9 +52,10 @@ def render_frames():
     # Fixed cross-section: only hue and luminous intensity travel along the edge.
     falloff = .52 * np.exp(-.5 * (depth / 6.5) ** 2) + .48 * np.exp(-.5 * (depth / 17) ** 2)
     falloff *= np.clip((42 - depth) / 8, 0, 1)
-    stops = [0, .25, .52, .78, 1]
-    colors = np.array([(237, 132, 197), (159, 126, 230), (125, 151, 242),
-                       (106, 182, 232), (157, 223, 240)])
+    stops = [0, .28, .55, .8, 1]
+    colors = np.asarray(colors if colors is not None else
+                        [(246, 151, 100), (244, 181, 135), (226, 199, 166),
+                         (200, 202, 194), (205, 221, 229)])
     for i in range(FRAMES):
         phase = 2 * np.pi * i / FRAMES
         moving_angle = angle - phase
@@ -94,13 +95,13 @@ def encode(frames, path, colors, duration, aperture=None):
                     loop=0, disposal=1, optimize=True, **save_options)
 
 
-def write_halo(path):
-    aperture = Image.new('L', HALO_SIZE)
-    w, h = HALO_SIZE
+def write_halo(path, colors=None, size=HALO_SIZE):
+    aperture = Image.new('L', size)
+    w, h = size
     margin = round(46 * w / SIZE[0])
     ImageDraw.Draw(aperture).rounded_rectangle((margin, margin, w-1-margin, h-1-margin),
                                                radius=margin//2, fill=255)
-    frames = [f.resize(HALO_SIZE, Image.Resampling.LANCZOS) for f in render_frames()]
+    frames = [f.resize(size, Image.Resampling.LANCZOS) for f in render_frames(colors)]
     encode(frames, path, 192, DURATION_MS, aperture)
 
 
@@ -125,7 +126,7 @@ def preview(output):
             light = edge.convert('RGBA').resize(SIZE, Image.Resampling.BILINEAR)
             frame.paste(light, mask=light.getchannel('A'))
             ImageDraw.Draw(frame).text((390, 124), '当前四条轮胎的温度是多少？',
-                                       font=font, anchor='mm', fill='#f2f8f7')
+                                       font=font, anchor='mm', fill='#f6f1e8')
             frame.paste(mask, mask=mask.getchannel('A'))
             frames.append(frame)
     frames[10].save(output / 'listening-still.png')

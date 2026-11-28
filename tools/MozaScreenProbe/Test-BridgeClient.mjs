@@ -14,10 +14,11 @@ class Request {
     abort() { this.aborted = true; }
     answer(packet) { this.readyState = 4; this.status = 200; this.responseText = JSON.stringify(packet); this.onreadystatechange(); }
 }
-const timer = { request: null, requestStarted: 0, lease: 0, session: '', ack: 0, ownsText: false, allowReset: true, dashboardSwitch: null };
-let show = false;
+const timer = { request: null, requestStarted: 0, lease: 0, session: '', ack: 0, ownsText: false, allowReset: true, dashboardSwitch: null, confirmedVisible: false, replayUntil: 0, lastStyle: 0 };
+let show = false, expectedOnShow = 'reply|102|新提醒';
 const context = vm.createContext({ createDeltaTrDashboardSwitch: () => ({update(mode){
-    if (mode === 'radio') { assert.equal(writes.at(-1), 'reply|102|新提醒'); show = true; }
+    if (mode === 'radio') { assert.equal(writes.at(-1), expectedOnShow); show = true; }
+    if (mode === 'return') show = false;
 }, release(){show=false;}, status(){return 'disabled';}, visible(){return show;}}), timer, deltaTrBridgeTimer: timer, XMLHttpRequest: Request,
     Date: { now: () => clock }, console: { info() {}, warn() {} },
     TestSendTelemetryData: { isSwitch: false, sendTelemetryData(data) {
@@ -56,4 +57,26 @@ reply({session:'c'.repeat(32), seq:1, text:'reply|新提醒', screenMode:'radio'
 assert.equal(writes.at(-1), 'reply|102|新提醒');
 const afterShow = writes.length;
 reply({session:'c'.repeat(32), seq:1, text:'reply|新提醒', screenMode:'radio'});
-assert.equal(writes.length, afterShow, 'stable visible page is not rewritten');
+assert.equal(writes.length, afterShow + 1, 'replay during asynchronous dashboard load');
+for (let i=0; i<9; i++) { clock += 350; reply({session:'c'.repeat(32), seq:1, text:'reply|新提醒', screenMode:'radio'}); }
+const settled = writes.length;
+clock += 350; reply({session:'c'.repeat(32), seq:1, text:'reply|新提醒', screenMode:'radio'});
+assert.equal(writes.length, settled, 'stable page stops replaying after bounded load window');
+// Change style while the race dashboard is visible, then short-press without speech.
+for (let style=0; style<3; style++) {
+    const row = `idle|${102+style}|`;
+    const packet = {session:'d'.repeat(32), seq:style+1, rows:Array(5).fill(row), screenMode:'return'};
+    expectedOnShow = row;
+    reply(packet);
+    reply({...packet, screenMode:'radio'});
+    // Simulate a renderer that begins consuming updates 1.4 s after logical selection.
+    for(let i=0; i<4; i++) {clock+=350;reply({...packet, screenMode:'radio'});}
+    const beforeReady = writes.length;
+    clock+=350;reply({...packet, screenMode:'radio'});
+    assert.equal(writes.length,beforeReady+1,'late renderer receives selected idle style without a voice event');
+    assert.equal(writes.at(-1),row);
+    reply({...packet, enabled:false});
+    assert.equal(writes.at(-1),row,'cleanup retains chosen style and clears text');
+    assert.equal(timer.confirmedVisible,false,'release resets visibility for next short press');
+}
+console.log('PASS short press: all three idle styles, delayed renderer replay, bounded retries and style-preserving cleanup');

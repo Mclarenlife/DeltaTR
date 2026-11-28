@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><UseWPF>true</UseWPF></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><UseWPF>true</UseWPF><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/DeltaTR.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DeltaTR.Hardware.Moza/DeltaTR.Hardware.Moza.csproj" />
     <ProjectReference Include="../DeltaTR.Telemetry.Simulators/DeltaTR.Telemetry.Simulators.csproj" />
@@ -9,9 +9,15 @@
     <ProjectReference Include="../DeltaTR.Voice/DeltaTR.Voice.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Resource Include="Assets/track-atmosphere.jpg" />
+    <Resource Include="Assets/DeltaTR.ico" />
+    <Content Include="Web/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Remove="Assets/track-atmosphere.jpg" />
+    <None Include="Assets/track-atmosphere.jpg" Link="Web/assets/track-atmosphere.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" GeneratePathProperty="true" />
+    <Content Include="$(PkgMicrosoft_Web_WebView2)/LICENSE.txt" Link="licenses/WebView2-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PkgMicrosoft_Web_WebView2)/NOTICE.txt" Link="licenses/WebView2-NOTICE.txt" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../DeltaTR.Hardware.Moza/Assets/**/*" Link="Hardware/KsPro/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../.tools/models/zipformer-zh-en/*.onnx;../../.tools/models/zipformer-zh-en/tokens.txt;../../.tools/models/zipformer-zh-en/bpe.vocab"
-             Link="models/zipformer-zh-en/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../.tools/models/sensevoice/model.int8.onnx;../../.tools/models/sensevoice/tokens.txt"
              Link="models/sensevoice/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Vortice.DirectInput" Version="3.8.3" />

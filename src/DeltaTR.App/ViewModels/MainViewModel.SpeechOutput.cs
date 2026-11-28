@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
             var options = DraftSpeechOutput();
             var next = activeSettings with
             {
-                SpeechRate = SpeechRate,
+                SpeechRate = SpeechRate, Volume = Volume, OutputName = SelectedOutput?.Name ?? "",
                 UseTencentTts = UseTencentTts, TencentAppId = TencentAppId.Trim(),
                 TencentVoiceId = SelectedTencentVoice?.Id ?? TencentVoices[0].Id,
                 ProtectedTencentId = RadioSettings.Encrypt(TencentSecretId.Trim()),

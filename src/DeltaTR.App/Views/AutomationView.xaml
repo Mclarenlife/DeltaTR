@@ -1,58 +1,124 @@
-<UserControl x:Class="DeltaTR.App.Views.AutomationView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl xmlns:views="clr-namespace:DeltaTR.App.Views" x:Class="DeltaTR.App.Views.AutomationView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <DataTemplate x:Key="Choice"><TextBlock Text="{Binding Name}" Foreground="{DynamicResource Ink}"/></DataTemplate>
+        <Style x:Key="TemplateTile" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <views:SurfaceBorder x:Name="Tile" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="{StaticResource PanelRadius}" Padding="18,16">
+                    <ContentPresenter/>
+                </views:SurfaceBorder>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Opacity" Value="0.9"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
     </UserControl.Resources>
-    <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource Card}" Margin="0,0,18,0"><Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <TextBlock Text="{Binding GameName, StringFormat={}{0} 的自动化}" Style="{StaticResource SectionTitle}"/>
-            <Button x:Name="NewRuleButton" Grid.Row="1" Content="新建自动化" Command="{Binding NewAutomationCommand}" Style="{StaticResource Action}" Margin="0,14,0,14"/>
-            <ListBox x:Name="RuleList" ItemContainerStyle="{StaticResource NavigationItemStyle}" Grid.Row="2" ItemsSource="{Binding Automations}" SelectedItem="{Binding SelectedAutomation}" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch">
-                <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="0,4">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                </StackPanel></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
-            <StackPanel Grid.Row="3" Margin="0,16,0,0">
-                <TextBlock Text="从常用流程开始" Style="{StaticResource Eyebrow}" Margin="0,0,0,10"/>
-                <Button x:Name="StartTemplateButton" Content="比赛开始 → 播报排名" Command="{Binding RaceStartTemplateCommand}" Style="{StaticResource Action}" Margin="0,0,0,8"/>
-                <Button x:Name="IntervalTemplateButton" Content="每两分钟 → 排名和秒差" Command="{Binding IntervalTemplateCommand}" Style="{StaticResource Action}"/>
-            </StackPanel>
-        </Grid></Border>
-        <Border Grid.Column="1" Style="{StaticResource Card}"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
-            <TextBlock Text="自动化名称" Style="{StaticResource Eyebrow}"/>
-            <TextBox x:Name="RuleName" Text="{Binding AutomationName, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,12" AutomationProperties.Name="自动化名称"/>
-            <CheckBox Content="启用这条自动化" IsChecked="{Binding AutomationEnabled}" Style="{StaticResource PreferenceCheck}"/>
-            <TextBlock Text="当" FontSize="18" FontWeight="SemiBold" Margin="0,16,0,8"/>
-            <ComboBox x:Name="TriggerSelector" ItemsSource="{Binding AutomationTriggers}" SelectedItem="{Binding AutomationTrigger}" ItemTemplate="{StaticResource Choice}" Padding="8" AutomationProperties.Name="触发条件"/>
-            <StackPanel Visibility="{Binding AutomationUsesInterval, Converter={StaticResource BoolVisibility}}" Margin="0,10,0,0">
-                <WrapPanel><TextBlock Text="每隔" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <TextBox x:Name="IntervalSeconds" Text="{Binding AutomationInterval, UpdateSourceTrigger=PropertyChanged}" Width="90" AutomationProperties.Name="间隔秒数"/>
-                    <TextBlock Text="秒（120 秒 = 2 分钟）" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{DynamicResource Secondary}"/>
-                </WrapPanel>
-                <TextBlock Text="按有效驾驶时间计时，暂停和断线期间停止累计。" Style="{StaticResource Hint}" Margin="0,7,0,0"/>
-            </StackPanel>
-            <TextBlock Text="依次执行" FontSize="18" FontWeight="SemiBold" Margin="0,20,0,8"/>
-            <ListBox x:Name="ActionList" ItemContainerStyle="{StaticResource NavigationItemStyle}" ItemsSource="{Binding ActionSequence}" SelectedItem="{Binding SelectedAction}" Height="154" Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Rule}">
-                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" Margin="0,2"/></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
-            <WrapPanel Margin="0,10,0,10">
-                <Button Content="上移" Command="{Binding MoveAutomationActionUpCommand}" Style="{StaticResource Action}" Padding="12,6"/>
-                <Button Content="下移" Command="{Binding MoveAutomationActionDownCommand}" Style="{StaticResource Action}" Padding="12,6"/>
-                <Button Content="移除动作" Command="{Binding RemoveAutomationActionCommand}" Style="{StaticResource Action}" Padding="12,6"/>
-            </WrapPanel>
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <ComboBox ItemsSource="{Binding AutomationActions}" SelectedItem="{Binding ActionToAdd}" ItemTemplate="{StaticResource Choice}" Padding="8" AutomationProperties.Name="选择播报动作"/>
-                <Button Grid.Column="1" Content="添加动作" Command="{Binding AddAutomationActionCommand}" Style="{StaticResource Action}" Margin="10,0,0,0"/>
-            </Grid>
-            <WrapPanel Margin="0,22,0,12">
-                <Button x:Name="SaveRuleButton" Content="保存自动化" Command="{Binding SaveAutomationCommand}" Style="{StaticResource PrimaryAction}"/>
-                <Button Content="预览播报文字" Command="{Binding PreviewAutomationCommand}" Style="{StaticResource Action}"/>
-                <Button Content="删除" Command="{Binding DeleteAutomationCommand}" Style="{StaticResource Action}"/>
-            </WrapPanel>
-            <TextBlock Text="{Binding AutomationStatus}" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" LineHeight="23"/>
-        </StackPanel></ScrollViewer></Border>
-    </Grid>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="2,0,2,22">
+            <Button x:Name="NewRuleButton" DockPanel.Dock="Right" Content="＋ 新建自动化" Command="{Binding NewAutomationCommand}"
+                    Click="ShowEditor" Style="{StaticResource PrimaryAction}" Padding="18,9" VerticalAlignment="Center"/>
+            <Button x:Name="BackButton" DockPanel.Dock="Right" Content="返回规则库" Click="ShowLibrary" Visibility="Collapsed"
+                    Style="{StaticResource Action}" Padding="15,9" VerticalAlignment="Center" Margin="0,0,9,0"/>
+            <Button x:Name="ResumeButton" DockPanel.Dock="Right" Content="继续编辑" Click="ShowEditor" Visibility="Collapsed"
+                    Style="{StaticResource Action}" Padding="15,9" VerticalAlignment="Center" Margin="0,0,9,0"/>
+            <StackPanel><TextBlock Text="自动化" FontSize="36" FontWeight="Light"/>
+                <TextBlock Text="{Binding GameName, StringFormat={}{0} · 赛事播报流程}" Style="{StaticResource Hint}" Margin="2,6,0,0"/></StackPanel>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding AutomationStatus}" Style="{StaticResource Hint}" Margin="2,12,2,0" TextWrapping="Wrap"/>
+        <Grid>
+            <DockPanel x:Name="LibraryPanel">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="从模板创建" Style="{StaticResource SectionTitle}" Margin="2,0,0,9"/>
+                    <UniformGrid Columns="2" Margin="-10,0">
+                        <Button x:Name="StartTemplateButton" Command="{Binding RaceStartTemplateCommand}" Click="ShowEditor" Style="{StaticResource TemplateTile}"
+            Background="#A64933" Margin="10,0" AutomationProperties.Name="起步播报">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Text="&#xE7C1;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="25"/>
+        <TextBlock Text="↗" FontFamily="Segoe UI" Foreground="#DAFFFFFF" FontSize="19" HorizontalAlignment="Right"/>
+        <StackPanel Grid.Row="1" Margin="0,18,0,0"><TextBlock Text="起步播报" FontSize="23" FontWeight="Light" Foreground="White"/>
+            <TextBlock Text="比赛开始时，报告当前排名。" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#F5FFFFFF"/></StackPanel>
+    </Grid></Button>
+                        <Button x:Name="IntervalTemplateButton" Command="{Binding IntervalTemplateCommand}" Click="ShowEditor" Style="{StaticResource TemplateTile}"
+            Background="#324B55" Margin="10,0" AutomationProperties.Name="定时赛况">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Text="&#xE916;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="25"/>
+        <TextBlock Text="↗" FontFamily="Segoe UI" Foreground="#DAFFFFFF" FontSize="19" HorizontalAlignment="Right"/>
+        <StackPanel Grid.Row="1" Margin="0,18,0,0"><TextBlock Text="定时赛况" FontSize="23" FontWeight="Light" Foreground="White"/>
+            <TextBlock Text="每两分钟，报告排名及与头车、前车的秒差。" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#F5FFFFFF"/></StackPanel>
+    </Grid></Button>
+                    </UniformGrid>
+                    <DockPanel Margin="2,24,2,8"><TextBlock DockPanel.Dock="Right" Text="{Binding Automations.Count, StringFormat={}{0} 条}" Style="{StaticResource Eyebrow}" VerticalAlignment="Center"/>
+                        <TextBlock Text="我的规则" Style="{StaticResource SectionTitle}"/></DockPanel>
+                </StackPanel>
+                <Grid>
+                    <Border x:Name="EmptyLibrary" Background="{DynamicResource Inset}" CornerRadius="{StaticResource PanelRadius}" VerticalAlignment="Top" Padding="20,16">
+                        <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+                            <DataTrigger Binding="{Binding Automations.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers></Style></Border.Style>
+                        <TextBlock Text="此游戏还没有保存的规则。" Style="{StaticResource Hint}"/>
+                    </Border>
+                    <ListBox x:Name="RuleList" ItemsSource="{Binding Automations}" SelectedItem="{Binding SelectedAutomation}"
+                             ItemContainerStyle="{StaticResource NavigationItemStyle}" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.Name="已保存的自动化"
+                             MouseDoubleClick="OpenSelected" KeyDown="OpenOnEnter">
+                        <ListBox.ItemTemplate><DataTemplate><DockPanel Margin="2,3">
+                            <Button DockPanel.Dock="Right" Content="编辑" Click="OpenRule" Style="{StaticResource Action}" Padding="14,6" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <Border DockPanel.Dock="Left" Background="{DynamicResource Selection}" Width="38" Height="38" CornerRadius="18" VerticalAlignment="Center" Margin="0,0,13,0">
+                                <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel><TextBlock Text="{Binding Name}" FontSize="16" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" FontSize="12" Margin="0,3,0,0"/></StackPanel>
+                        </DockPanel></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </DockPanel>
+            <DockPanel x:Name="EditorPanel" Visibility="Collapsed">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                    <Button x:Name="SaveRuleButton" DockPanel.Dock="Right" Content="保存自动化" Command="{Binding SaveAutomationCommand}" Style="{StaticResource PrimaryAction}" Margin="9,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Content="预览播报文字" Command="{Binding PreviewAutomationCommand}" Style="{StaticResource Action}"/>
+                    <Button HorizontalAlignment="Left" Content="删除规则" Command="{Binding DeleteAutomationCommand}" Style="{StaticResource Action}"/>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="12,8,14,22">
+                        <DockPanel Margin="0,0,0,16">
+                            <CheckBox DockPanel.Dock="Right" Content="启用" IsChecked="{Binding AutomationEnabled}" Style="{StaticResource PreferenceCheck}" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                            <StackPanel><TextBlock Text="规则名称" Style="{StaticResource Eyebrow}" Margin="2,0,0,5"/>
+                                <TextBox x:Name="RuleName" Text="{Binding AutomationName, UpdateSourceTrigger=PropertyChanged}" FontSize="20" Padding="12,6" AutomationProperties.Name="自动化名称"/></StackPanel>
+                        </DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.8*"/><ColumnDefinition Width="30"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
+                            <views:SurfaceBorder Background="{DynamicResource Surface}" CornerRadius="{StaticResource PanelRadius}" Padding="18" VerticalAlignment="Top">
+                                <StackPanel><TextBlock Text="触发条件" FontSize="21" Margin="0,0,0,12"/>
+                                    <ComboBox x:Name="TriggerSelector" ItemsSource="{Binding AutomationTriggers}" SelectedItem="{Binding AutomationTrigger}" ItemTemplate="{StaticResource Choice}" Padding="8" AutomationProperties.Name="触发条件"/>
+                                    <StackPanel Visibility="{Binding AutomationUsesInterval, Converter={StaticResource BoolVisibility}}" Margin="0,15,0,0">
+                                        <TextBlock Text="间隔（秒）" Style="{StaticResource Eyebrow}" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="IntervalSeconds" Text="{Binding AutomationInterval, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="间隔秒数"/>
+                                        <TextBlock Text="按有效驾驶时间计时，暂停和断线期间停止累计。" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </views:SurfaceBorder>
+                            <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,20,0,0" FontSize="17" Foreground="{DynamicResource Subtle}"/>
+                            <views:SurfaceBorder Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="{StaticResource PanelRadius}" Padding="17">
+                                <StackPanel><TextBlock Text="播报顺序" FontSize="21" Margin="0,0,0,10"/>
+                                    <ListBox x:Name="ActionList" ItemsSource="{Binding ActionSequence}" SelectedItem="{Binding SelectedAction}" ItemContainerStyle="{StaticResource NavigationItemStyle}"
+                                             MinHeight="72" MaxHeight="190" Background="Transparent" BorderThickness="0" AutomationProperties.Name="播报动作顺序">
+                                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <WrapPanel Margin="0,9,0,16">
+                                        <Button Content="上移" Command="{Binding MoveAutomationActionUpCommand}" Style="{StaticResource Action}" Padding="10,5" Margin="0,0,5,0"/>
+                                        <Button Content="下移" Command="{Binding MoveAutomationActionDownCommand}" Style="{StaticResource Action}" Padding="10,5" Margin="0,0,5,0"/>
+                                        <Button Content="移除" Command="{Binding RemoveAutomationActionCommand}" Style="{StaticResource Action}" Padding="10,5"/>
+                                    </WrapPanel>
+                                    <DockPanel><Button DockPanel.Dock="Right" Content="添加" Command="{Binding AddAutomationActionCommand}" Style="{StaticResource Action}" Padding="12,6" Margin="6,0,0,0"/>
+                                        <ComboBox ItemsSource="{Binding AutomationActions}" SelectedItem="{Binding ActionToAdd}" ItemTemplate="{StaticResource Choice}" Padding="6" AutomationProperties.Name="选择播报动作"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </views:SurfaceBorder>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
 </UserControl>

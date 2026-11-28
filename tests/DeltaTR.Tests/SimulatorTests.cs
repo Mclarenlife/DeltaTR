@@ -60,7 +60,23 @@ internal static class SimulatorTests
         using var liveReader = new LmuAdapter(name);
         Require(liveReader.Read().Phase == SessionPhase.Connecting);
         writer.Write(car+12,6d); writer.Write(score+68,6d);
-        Require(liveReader.Read().Fields["speed"].Value == 108);
+        int results = score + 61296;
+        var initialResult = Encoding.UTF8.GetBytes("第一段计时\0忽略");
+        writer.WriteArray(results, initialResult, 0, initialResult.Length);
+        var saved = liveReader.Read();
+        Require(saved.Fields["speed"].Value == 108);
+        // One active opponent, with the player stored separately in the last physics slot.
+        int lastCar = telemetry + 4 + 103 * 1888;
+        writer.WriteArray(lastCar, data, car, 1888);
+        writer.Write(telemetry, (byte)1); writer.Write(telemetry+1, (byte)103);
+        writer.Write(lastCar+12,7d); writer.Write(lastCar+524,21d); writer.Write(score+68,7d);
+        writer.Write(results,(byte)0);
+        var sparse = liveReader.Read();
+        Require(sparse.Reading("LMU.Physics.mFuel")?.Value == 21 && sparse.Reading("LMU.Header.playerVehicleIdx")?.Value == 103);
+        Require(sparse.Reading("LMU.Grid.Physics.mFuel")?.TextValue?.Contains("车辆23 21") == true);
+        Require(sparse.Reading("LMU.Results.scoringStream") == null);
+        Require(saved.Reading("LMU.Results.scoringStream")?.TextValue == "第一段计时");
+        Require(saved.Reading("LMU.Physics.mFuel")?.Value == 42 && saved.Reading("LMU.Header.activeVehicles")?.Value == 2);
         using var missing = new LmuAdapter(name + "_missing");
         Require(missing.Read().Phase == SessionPhase.Disconnected);
     }
@@ -185,6 +201,8 @@ internal static class SimulatorTests
         Require(array.Read(row,"IR.Player.CarIdxPosition",now,-1) == null && array.Read(row,"IR.Player.CarIdxPosition",now,2) == null);
         Require(IRacingSessionText.Decode(Encoding.UTF8.GetBytes("WeekendInfo:\n Encoding: UTF8\n TrackName: 中文\0ignored")).Contains("中文"));
         Require(IRacingSessionText.Decode(Encoding.Latin1.GetBytes("WeekendInfo:\n TrackName: Montréal\0ignored")).EndsWith("Montréal"));
+        Require(IRacingSessionText.Decode(Encoding.UTF8.GetBytes("WeekendInfo:\r\n Encoding: 'UTF-8' # session\r\n TrackName: 中文")).EndsWith("中文"));
+        Require(IRacingSessionText.Decode(Encoding.Latin1.GetBytes("WeekendInfo:\n Other: value\nSessionInfo:\n Encoding: UTF8\n Name: Montréal")).EndsWith("Montréal"));
     }
 
     private static void Require(bool condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)

@@ -84,10 +84,10 @@ public sealed class SyntheticAdapter(RacingGame game = RacingGame.ACC) : IGameAd
                     _ => null
                 };
             }
-            native = new(game==RacingGame.LMU?LmuSchema.Fields:IRacingChannels.ReferenceFields,Read,"演示计时数据");
+            native = new(game==RacingGame.LMU?LmuSchema.Fields:IRacingChannels.ReferenceFields,Read,"合成计时数据");
         }
         return new RaceSnapshot(1, session, now, elapsed, SessionPhase.Live, DataOrigin.Synthetic, "DEMO", "DEMO", car, track, step, step,
-            $"{game.Display()} 演示模式 · 全部数据人工生成", fields) { Game = game, Native = native, Traffic = new(15, grid, now, elapsed >= 4000, false), RaceControl = new(yellow, penalty, now) };
+            $"{game.Display()} 测试夹具 · 合成遥测", fields) { Game = game, Native = native, Traffic = new(15, grid, now, elapsed >= 4000, false), RaceControl = new(yellow, penalty, now) };
     }
     public void Dispose() { }
 }

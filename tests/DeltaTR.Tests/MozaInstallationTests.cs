@@ -76,6 +76,13 @@ internal static class MozaInstallationTests
             try { store.Install(executable, settings); throw new Exception("unsupported exe accepted"); }
             catch (InvalidOperationException) { }
             Check(File.ReadAllBytes(qml).SequenceEqual(qmlBytes), "version mismatch does not mutate");
+            // A vendor update can replace the executable while keeping both integration files identical.
+            var updated = new BridgeInstallation(backup, Hash(exeBytes), Hash(qmlBytes), Hash(tableBytes), Hash(File.ReadAllBytes(executable)));
+            updated.Install(executable, settings);
+            Check(updated.IsInstalled && !store.IsInstalled, "only explicitly supported updated executables are accepted");
+            Check(File.ReadAllBytes(Path.Combine(backup, "PageManager.original.qml")).SequenceEqual(qmlBytes), "vendor upgrade preserves original backup");
+            updated.Restore();
+            Check(File.ReadAllBytes(qml).SequenceEqual(qmlBytes) && File.ReadAllBytes(table).SequenceEqual(tableBytes), "updated vendor installation is reversible");
         }
         finally { Directory.Delete(root, true); }
     }

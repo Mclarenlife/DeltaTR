@@ -61,8 +61,8 @@ public sealed class AccNormalizer(CalibrationProfile calibration)
         if (lastGraphics != raw.GraphicsPacketId) { graphicsChanged = elapsed; graphicsObserved = now; lastGraphics = raw.GraphicsPacketId; }
         var matches = calibration.Matches(raw.GameVersion, raw.SharedMemoryVersion, raw.CarModel, raw.Track);
         var supportedLayout = raw.SharedMemoryVersion is "1.8.12" or "1.9";
-        var fields = new Dictionary<string, Measurement>();
-        var local = new Dictionary<string, Measurement>();
+        var fields = new Dictionary<string, Measurement>(raw.Values.Count);
+        var local = new Dictionary<string, Measurement>(raw.LocalFields.Count);
         foreach (var (key, value) in raw.Values.Concat(raw.LocalFields))
         {
             var physics = value.Source.StartsWith("ACC.Physics.", StringComparison.Ordinal);

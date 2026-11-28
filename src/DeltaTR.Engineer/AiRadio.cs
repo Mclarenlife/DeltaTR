@@ -62,7 +62,7 @@ public static class AiRadio
         var state = JsonSerializer.Serialize(new { game = snapshot?.Game.Display(), source = snapshot?.Origin.ToString(), fresh, telemetry, race,
             strategyData, recentLaps = sampledLaps });
         var messages = new List<RadioMessage> { new("system",
-            "你是赛车工程师。用适合语音收听的中文回答，长度遵循车手偏好。每次以最新遥测为准，历史回答只作对话背景。使用最新遥测中随数值给出的单位作答。只使用提供的数据，缺失数值不得补造。缺少油耗、剩余圈数、进站窗口等依据时说明缺什么，不能编造进站圈数。Synthetic 是演示数据。iRacing 的 pitTemp、pitTread 是上次测量值，coldPressure 是冷胎压设定。圈速样本可能受交通影响，不能仅据此断言轮胎退化。每圈采样油耗是观测值，不能保证后续每圈相同。提供的 Estimated 数据必须说明是估算。单位为原始值的字段不用于时间或圈数计算。驾驶偏好不能用于补造遥测。"
+            "你是赛车工程师。用适合语音收听的中文回答，长度遵循车手偏好。每次以最新遥测为准，历史回答只作对话背景。使用最新遥测中随数值给出的单位作答。只使用提供的数据，缺失数值不得补造。缺少油耗、剩余圈数、进站窗口等依据时说明缺什么，不能编造进站圈数。Synthetic 是测试数据。iRacing 的 pitTemp、pitTread 是上次测量值，coldPressure 是冷胎压设定。圈速样本可能受交通影响，不能仅据此断言轮胎退化。每圈采样油耗是观测值，不能保证后续每圈相同。提供的 Estimated 数据必须说明是估算。单位为原始值的字段不用于时间或圈数计算。驾驶偏好不能用于补造遥测。"
             + profile.Prompt()) };
         messages.AddRange(history.TakeLast(6));
         messages.Add(new("user", $"当前遥测 {state}\n车手对话偏好 {profile.Instructions}\n车手问题 {question}"));

@@ -169,7 +169,7 @@ public sealed class RaceAlertMonitor
                 text += (reports ?? new RaceReports()).Gap(latest, observedNow, false);
             messages.Add(text); Drop(kind);
         }
-        return messages.Count == 0 ? null : (session?.Item2 == DataOrigin.Synthetic ? "【演示数据】" : "") + string.Concat(messages);
+        return messages.Count == 0 ? null : (session?.Item2 == DataOrigin.Synthetic ? "【测试数据】" : "") + string.Concat(messages);
     }
 
     public static string PenaltyText(RacingGame game, int penalty) => game switch

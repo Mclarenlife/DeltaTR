@@ -8,6 +8,15 @@ public partial class RadioView : UserControl
 {
     private bool ownsCapture;
     public RadioView() { InitializeComponent(); Unloaded += (_, _) => CancelMouseTalk(); }
+    private async void AskExample(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (sender is Button { Content: string question } && DataContext is MainViewModel vm)
+        {
+            vm.Question = question;
+            await vm.SubmitQuestionAsync(question);
+        }
+    }
+
     private void StartTalk(object sender, MouseButtonEventArgs e)
     {
         if (DataContext is not MainViewModel vm || vm.IsListening || !vm.CanTalk) return;

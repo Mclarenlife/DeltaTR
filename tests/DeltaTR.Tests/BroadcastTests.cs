@@ -71,6 +71,8 @@ internal static class BroadcastTests
         Check(radio.Answer("前车是谁", view, when).Text == "Rival Driver", "uses player ID instead of focused car");
         Check(feed.Traffic is { PlayerId: 7, Racing: true } && feed.Traffic.AtPosition(1)?.SpeedKph == 155,
             "typed traffic associates player, race phase and opponent speeds");
+        Check(feed.Traffic?.AtPosition(1) is { Name: "8号车", DriverName: "Rival Driver" },
+            "opponent roster carries the actual active driver alongside the race number");
         Check(feed.Fields["UDP.rank.1"].TextValue!.Contains("155 km/h"), "rank query contains live car packet");
         Check(feed.Fields["UDP.sectors"].TextValue!.Contains("第3段"), "computed sector ranks");
         Check(feed.Fields["UDP.event"].TextValue!.Contains("test incident"), "event decoded");

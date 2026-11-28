@@ -9,14 +9,27 @@ root = Path(__file__).resolve().parents[2]
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else root / 'src/DeltaTR.Hardware.Moza/Assets/DeltaTR KS Pro'
 doc = json.loads((folder / 'DeltaTR KS Pro.mzdash').read_text(encoding='utf-8'))
 controls = doc['children'][0]['children']
-poster, wave, shade, ring, *rows, corners = controls
+by_name = {c['name']: c for c in controls}
+assert len(by_name) == len(controls) and len({c['id'] for c in controls}) == len(controls)
+poster, wave, shade, ring, corners = (by_name[name] for name in
+    ('Wave first frame', 'Continuous wave', 'Text contrast', 'Recording halo', 'Rounded screen corners'))
+rows = [by_name[f'Radio line {n}'] for n in range(1, 6)]
 assert doc['name'] == 'DeltaTR KS Pro Fullscreen Radio'
 assert 'v1/gameData/PlayerName' not in json.dumps(doc)
 assert '等待 DeltaTR' not in json.dumps(doc, ensure_ascii=False)
 images = [folder / 'Resource' / c['image']['src'] for c in (ring, poster, wave, corners)]
-assert doc['imageResources'] == [c['image']['src'] for c in (poster, wave, ring, corners)]
-assert all(hashlib.md5(p.read_bytes()).hexdigest() == p.stem for p in images)
-assert sum(p.stat().st_size for p in images) < 600 * 1024
+resources = [folder / 'Resource' / c['image']['src'] for c in controls if 'image' in c]
+assert doc['imageResources'] == [c['image']['src'] for c in controls if 'image' in c]
+assert all(hashlib.md5(p.read_bytes()).hexdigest() == p.stem for p in resources)
+assert len(resources) == 7 and sum(p.stat().st_size for p in resources) < 3 * 1024 * 1024
+for name in ('AI first frame', 'AI silk wave', 'AI recording halo'):
+    assert '=== 2' in by_name[name]['binding']['general.visible']['methods'][-1]
+assert 'listen' in by_name['AI recording halo']['binding']['general.visible']['methods'][-1]
+with Image.open(folder / 'Resource' / by_name['AI silk wave']['image']['src']) as ai:
+    assert ai.n_frames == 48 and ai.size == (748, 152)
+    ai.seek(0); first_ai = ai.convert('RGB')
+    ai.seek(12)
+    assert ImageChops.difference(first_ai, ai.convert('RGB')).getbbox()
 
 def box(control):
     return tuple(control['general'][k] for k in ('x', 'y', 'width', 'height'))
@@ -25,8 +38,10 @@ for control in controls:
     x, y, width, height = box(control)
     assert 0 <= x < x + width <= 780 and 0 <= y < y + height <= 248
 
-# A late or duplicate state/text packet must have no way to restart the decoder.
-assert all(c['binding'] == {} and c['general']['visible'] for c in (wave, poster))
+# Fixed background is mounted regardless of legacy selected-theme bits.
+assert not poster['binding'] and not wave['binding']
+assert poster['general']['visible'] and wave['general']['visible']
+assert not any(name.startswith(('Apex ', 'Glass ')) for name in by_name)
 assert box(wave) == box(poster) == box(shade)
 assert not ring['general']['visible'] and not shade['general']['visible']
 assert '=== "listen"' in ring['binding']['general.visible']['methods'][-1]
@@ -54,6 +69,11 @@ with Image.open(images[1]) as still, Image.open(images[2]) as animated, Image.op
             assert gif.disposal_method == 1 and gif.info['duration'] == duration and gif.info['loop'] == 0
         frame = animated.convert('RGB')
         assert ImageChops.difference(frame, frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT)).getbbox() is None
+        w, h = frame.size
+        assert frame.crop((w//2 - 6, 0, w//2 + 6, h)).getextrema()[0][1] > 180
+        assert all(frame.getpixel((x, h//2))[0] > 0 for x in range(2, w-2)), 'continuous centerline, no empty lane'
+        assert frame.crop((20, 0, w//3, h)).getextrema()[0][1] > 180
+        assert frame.getextrema()[0][1] > frame.getextrema()[2][1]
         energy.append(sum(ImageStat.Stat(frame).mean))
         if previous is not None:
             assert ImageChops.difference(frame, previous).getbbox()
@@ -77,11 +97,12 @@ with Image.open(images[1]) as still, Image.open(images[2]) as animated, Image.op
         last_edge = edge
     seam = sum(ImageStat.Stat(ImageChops.difference(last_edge, first_edge)).mean)
     assert min(steps) > 0 and 0 < seam < 2 * max(steps), 'Abrupt transition at the halo loop boundary'
-    # Pink and blue must both visit every side, in clockwise order, on each loop.
+    # Copper and pearl highlights visit every side clockwise in a complete loop.
     for side in range(4):
-        pink = edge_colors[12 * side][side]
-        blue = edge_colors[(12 * side + 24) % 48][side]
-        assert pink[0] > pink[1] + 25 and blue[1] > blue[0] + 20 and blue[2] > blue[0] + 30
+        copper = edge_colors[12 * side][side]
+        pearl = edge_colors[(12 * side + 24) % 48][side]
+        assert copper[0] > copper[1] + 35 and copper[1] > copper[2] + 10
+        assert pearl[2] >= pearl[0] + 5 and min(pearl) > 175
     assert min(energy) > max(energy) * .65, 'Black or unusually dim wave frame'
     assert ImageChops.difference(previous, first).getbbox(), 'Duplicate frame at loop boundary'
 
@@ -94,4 +115,4 @@ for i, row in enumerate(rows):
     for key in ('text.text', 'general.y'):
         field = 'DeltaTRRadio' + (str(i+1) if i else '')
         assert row['binding'][key]['methods'][0] == f'Telemetry.get("v1/gameData/{field}").value'
-print('PASS: rounded corners in all states, single diffuse recording halo, continuous wave and five live rows')
+print('PASS: continuous copper animation, no theme controls, recording halo, five centered rows')

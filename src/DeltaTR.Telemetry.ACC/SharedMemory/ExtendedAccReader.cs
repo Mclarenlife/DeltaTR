@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Text;
 using DeltaTR.Core;
 
 namespace DeltaTR.Telemetry.ACC.SharedMemory;
@@ -14,10 +13,14 @@ internal static class ExtendedAccReader
         var stride = r.Channel.Shape is AccShape.WheelVectors or AccShape.CarSlot ? 12 : 4;
         return new Binding(r, layout[r.Channel.Member] + Math.Max(0, r.Index) * stride);
     }).ToArray();
+    private static readonly int LocalCount = Bindings.Count(b => b.Reading.Channel.LocalOnly);
+    private static readonly int FixedCount = Bindings.Count(b => !b.Reading.Channel.LocalOnly && b.Reading.Slot < 0);
 
     public static void Read(byte[] physics, byte[] graphics, byte[] info, Dictionary<string, RawValue> values, Dictionary<string, RawValue> local)
     {
         var cars = Int(graphics, AccLayout.Graphics["activeCars"]);
+        values.EnsureCapacity(values.Count + FixedCount + (cars is >= 1 and <= 60 ? cars : 0));
+        local.EnsureCapacity(LocalCount);
         foreach (var binding in Bindings)
         {
             var r = binding.Reading;
@@ -40,7 +43,7 @@ internal static class ExtendedAccReader
                 case AccShape.Text15:
                 case AccShape.Text33:
                     var chars = c.Shape == AccShape.Text15 ? 15 : 33;
-                    text = Encoding.Unicode.GetString(data, offset, chars * 2).Split('\0')[0].Trim();
+                    text = AccDecoder.Text(data, offset, chars).Trim();
                     if (text is "-:--:---" or "--:--.---" || text.Any(char.IsControl)) text = "";
                     number = 0;
                     break;

@@ -1,5 +1,7 @@
 # Third-party components
 
+The installed Microsoft Edge WebView2 Runtime renders the desktop workspace. The app distributes the Microsoft.Web.WebView2 SDK 1.0.4314.35 bindings and loader with their SDK license and third-party notices in `licenses/WebView2-LICENSE.txt` and `licenses/WebView2-NOTICE.txt`.
+
 The optional KS Pro display connection uses System.IO.Ports 10.0.0 (Microsoft/.NET, MIT), covered by the .NET notice below. Its independently written wire implementation was informed by the protocol documentation in [giantorth/AZOM](https://github.com/giantorth/AZOM/tree/6f820a8dd373d51764600b42e5c922204f663743/docs/protocol), whose repository is GPL-3.0. DeltaTR does not bundle AZOM code or binaries. This experimental connection is not an official MOZA SDK display-text API. Dashboard artwork and procedural GIF animations are generated locally by DeltaTR.
 
 SenseVoice recognition uses [SenseVoiceSmall (Alibaba / FunAudioLLM, now QwenAudio)](https://github.com/QwenAudio/SenseVoice) through the existing sherpa-onnx 2.0.1 CPU runtime. The unmodified int8 ONNX model and tokens come from [csukuangfj's conversion](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07), pinned to revision `2365baeacb507f821a0c8120fcee3d484dba7a07`; installer SHA-256 checks cover both files. The conversion's LICENSE refers to FunASR's model licensing terms, which are distinct from its MIT code license. See `licenses/SenseVoice-MODEL-LICENSE.txt`, `licenses/SenseVoice-CODE-LICENSE.txt` and `licenses/SenseVoice-conversion-LICENSE.txt` (retrieved 2026-11-07). The native layout declarations follow the sherpa-onnx v2.0.1 C header, covered by its included Apache-2.0 license.
@@ -9,7 +11,7 @@ The iRacing offline reference metadata is derived from [SVappsLAB/iRacingTelemet
 
 The iRacing adapter uses [YamlDotNet 16.3.0](https://github.com/aaubry/YamlDotNet/tree/v16.3.0) to read SDK session metadata. Its MIT license is included in the licenses directory.
 
-Zipformer recognition uses the win-x64 CPU runtime from [sherpa-onnx 2.0.1](https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.1) (Apache-2.0), including Microsoft ONNX Runtime (MIT). The distributed [bilingual Zipformer model](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/tree/98590b7ed6443e77b714204da2757d75e1a642f4) is marked Apache-2.0 by its publisher. The model and token files are distributed unmodified. See the accompanying licenses directory.
+SenseVoice uses the win-x64 CPU runtime from [sherpa-onnx 2.0.1](https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.1) (Apache-2.0), including Microsoft ONNX Runtime (MIT). See the accompanying licenses directory.
 
 DeltaTR uses System.Speech 10.0.0 (Microsoft/.NET, MIT), NAudio.WinMM 2.2.1 and NAudio.Core 2.2.1 (Mark Heath, MIT). Windows speech engines and voices are operating-system components and are not redistributed by this project.
 

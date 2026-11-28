@@ -88,8 +88,8 @@ public sealed partial class MainViewModel
         PreviewAutomationCommand = Command(() =>
         {
             var rule = EditedAutomation();
-            AutomationStatus = radioFrame == null ? "请先连接游戏或启动演示数据。" :
-                RadioAutomation.Render(rule, radioFrame, DateTimeOffset.UtcNow, raceReports, ImperialUnits);
+            AutomationStatus = radioFrame == null ? "请先连接游戏并进入驾驶。" :
+                RadioAutomation.Render(rule, radioFrame, DateTimeOffset.UtcNow, raceReports, ImperialUnits, activeQueries);
         });
         ActionToAdd = AutomationActions[0];
         NewAutomation(false);

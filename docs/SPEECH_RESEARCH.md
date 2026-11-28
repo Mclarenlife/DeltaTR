@@ -40,11 +40,10 @@
 
 验证产物：`artifacts/validation/isolated-5c71059c3ced42be82c1ee5f18adde85/speech-benchmark.json`。
 
-复现：
+当前版本仅运行 SenseVoice 的回归测试。上表为旧版双引擎实验记录。
 
 ```powershell
 .\scripts\install-sensevoice.ps1
-.\scripts\install-zipformer.ps1
 .\scripts\validate.ps1 -SpeechBenchmark
 ```
 

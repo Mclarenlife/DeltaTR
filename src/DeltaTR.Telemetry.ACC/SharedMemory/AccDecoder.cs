@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace DeltaTR.Telemetry.ACC.SharedMemory;
@@ -65,5 +66,10 @@ public static class AccDecoder
 
     private static int Int(byte[] b, int offset) => BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(offset, 4));
     private static float Float(byte[] b, int offset) => BitConverter.Int32BitsToSingle(Int(b, offset));
-    private static string Text(byte[] b, int offset, int chars) => Encoding.Unicode.GetString(b, offset, chars * 2).Split('\0')[0];
+    internal static string Text(byte[] b, int offset, int chars)
+    {
+        var field = b.AsSpan(offset, chars * 2);
+        var end = MemoryMarshal.Cast<byte, ushort>(field).IndexOf((ushort)0);
+        return Encoding.Unicode.GetString(end < 0 ? field : field[..(end * 2)]);
+    }
 }

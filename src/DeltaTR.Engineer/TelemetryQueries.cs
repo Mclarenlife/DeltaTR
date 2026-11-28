@@ -53,18 +53,22 @@ public sealed class TelemetryQueries
     }
 
     public static bool IsStandardPhrase(string phrase) => Aliases.ContainsKey(phrase);
-    public static IReadOnlyList<string> SpokenPhrases { get; } = new TelemetryQueries().RecognitionPhrases;
+    private static readonly Lazy<TelemetryQueries> defaultQueries = new(() => new());
+    public static TelemetryQueries Default => defaultQueries.Value;
+    public static IReadOnlyList<string> SpokenPhrases => Default.RecognitionPhrases;
 
     private readonly Dictionary<string, string> lookup;
     private readonly Dictionary<string, RadioField> fields;
     private readonly RacingGame game;
     public RadioLexicon RecognitionPhrases { get; }
+    public IReadOnlyList<RadioField> VocabularyFields { get; }
     public TelemetryQueries() : this(new Dictionary<string, string[]>(), "") { }
 
     public TelemetryQueries(IReadOnlyDictionary<string, string[]> overrides, string wakeWord, RacingGame game = RacingGame.ACC, IReadOnlyList<NativeField>? current = null)
     {
         this.game = game;
-        fields = RadioVocabulary.For(game, current).ToDictionary(f => f.Key);
+        VocabularyFields = RadioVocabulary.For(game, current);
+        fields = VocabularyFields.ToDictionary(f => f.Key);
         lookup = Aliases.Where(kv => fields.ContainsKey(kv.Value) || kv.Value is "race" or "vehicle")
             .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
         foreach (var (key, metric) in Aliases)
@@ -169,8 +173,8 @@ public sealed class TelemetryQueries
                 questions = metric == "vehicle" ? ["车速", "油量", "轮胎温度"] : ["排名", "上一圈", "气温"];
             questions = questions.Where(q => fields.ContainsKey(Aliases[q])).ToArray();
             var parts = questions.Select(q => AnswerMetric(Aliases[q], state, now)).ToArray();
-            var summary = string.Join(" ", parts.Select((p, i) => (p.HasVerifiedData ? "" : questions[i] + "：") + p.Text.Replace("【演示数据】", "")));
-            return new((state.Origin == DataOrigin.Synthetic ? "【演示数据】" : "") + summary,
+            var summary = string.Join(" ", parts.Select((p, i) => (p.HasVerifiedData ? "" : questions[i] + "：") + p.Text.Replace("【测试数据】", "")));
+            return new((state.Origin == DataOrigin.Synthetic ? "【测试数据】" : "") + summary,
                 parts.All(p => p.HasVerifiedData), parts.SelectMany(p => p.EvidenceFields).ToArray());
         }
         var keys = metric is "pressure" or "temperature" or "pitTemp" ? Metrics.Wheels.Select(w => $"{metric}.{w}").ToArray() :
@@ -178,7 +182,7 @@ public sealed class TelemetryQueries
         if (metric is "gameFuelPerLap" or "gameFuelEstimatedLaps" &&
             state.Fields.TryGetValue(metric, out var estimate) && estimate.Quality == DataQuality.Estimated &&
             estimate.Value is double number && double.IsFinite(number) && estimate.ObservedAt <= now && now - estimate.ObservedAt <= Metrics.MaxAge)
-            return new((state.Origin == DataOrigin.Synthetic ? "【演示数据】" : "") + $"游戏估算值约为 {number:0.0} {estimate.Unit}。", false, keys);
+            return new((state.Origin == DataOrigin.Synthetic ? "【测试数据】" : "") + $"游戏估算值约为 {number:0.0} {estimate.Unit}。", false, keys);
         foreach (var key in keys)
         {
             var v = state.Reading(key);
@@ -223,6 +227,6 @@ public sealed class TelemetryQueries
             "rainTyres" or "inPitLane" or "validLap" => RadioVocabulary.Fields.First(f => f.Key == metric).Title + (value.Value == 1 ? "：是。" : "：否。"),
             _ => $"{title} {Number(value.Value, "0.##")} {value.Unit}。"
         };
-        return new((state.Origin == DataOrigin.Synthetic ? "【演示数据】" : "") + text, true, keys);
+        return new((state.Origin == DataOrigin.Synthetic ? "【测试数据】" : "") + text, true, keys);
     }
 }

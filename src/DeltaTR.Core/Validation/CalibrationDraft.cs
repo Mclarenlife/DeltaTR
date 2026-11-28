@@ -33,7 +33,7 @@ public sealed class CalibrationCapture
             now < snapshot.CapturedAt || now - snapshot.CapturedAt > Core.Metrics.MaxAge ||
             new[] { snapshot.GameVersion, snapshot.SharedMemoryVersion, snapshot.CarModel, snapshot.Track, snapshot.SessionId }
                 .Any(string.IsNullOrWhiteSpace))
-            throw new InvalidOperationException("只能冻结新鲜的真实 ACC 驾驶数据；演示、历史回放和非驾驶状态不能校准。");
+            throw new InvalidOperationException("只能冻结新鲜的真实 ACC 驾驶数据；合成样本、历史回放和非驾驶状态不能校准。");
         return new(snapshot, now);
     }
 }

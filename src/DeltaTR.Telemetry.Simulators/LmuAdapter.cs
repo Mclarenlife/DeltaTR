@@ -10,15 +10,19 @@ public sealed class LmuAdapter : MappedGameAdapter
     public LmuAdapter() : this("LMU_Data") { }
     internal LmuAdapter(string mapping) : base(RacingGame.LMU, mapping) { }
     internal const int Size = 324820;
-    private const int Score = 1632, Vehicles = Score + 560, Telemetry = 128464;
+    internal const int Score = 1632, Vehicles = Score + 560, TelemetryOffset = 128464;
+    internal const int ScoreRowSize = 584, PhysicsRowSize = 1888;
 
     private readonly FrameClock scoringClock = new();
+    private byte[]? scratch;
+    protected override void OnMappingClosed() => scratch = null;
     protected override void OnSessionChanged() => scoringClock.Reset();
 
     protected override RaceSnapshot Decode(MemoryMappedViewAccessor view, DateTimeOffset now)
     {
         if (view.Capacity < Size) throw new InvalidDataException("LMU 共享内存布局过短");
-        var page = new byte[Size]; // Retained by the immutable snapshot for on-demand field reads.
+        // The native frame copies its active rows before this staging area is reused.
+        var page = scratch ??= new byte[Size];
         var before = view.ReadInt64(40); // adjacent scoring and telemetry update counters
         view.ReadArray(0, page, 0, Size);
         if (before != BitConverter.ToInt64(page, 40) || before != view.ReadInt64(40))
@@ -30,24 +34,23 @@ public sealed class LmuAdapter : MappedGameAdapter
     {
         int I(int at) => BitConverter.ToInt32(data, at);
         double D(int at) => BitConverter.ToDouble(data, at);
-        string Name(int at) => Encoding.UTF8.GetString(data, at, 64).Split('\0')[0].Trim();
-        int count = I(Score + 104), active = data[Telemetry], index = data[Telemetry + 1];
+        int count = I(Score + 104), active = data[TelemetryOffset], index = data[TelemetryOffset + 1];
         if (count is < 0 or > 104 || active > 104) throw new InvalidDataException("LMU 车辆表无效");
         if (data[Score + 108] == 9) return Empty(now, SessionPhase.Paused, "游戏已暂停");
-        if (data[Score + 115] != 1 || data[Telemetry + 2] != 1 || active == 0 || index >= 104)
+        if (data[Score + 115] != 1 || data[TelemetryOffset + 2] != 1 || active == 0 || index >= 104)
             return Empty(now, SessionPhase.Idle, "等待进入 LMU 驾驶座舱");
-        int car = Telemetry + 4 + index * 1888;
+        int car = TelemetryOffset + 4 + index * PhysicsRowSize;
         int id = I(car), player = -1;
         for (var n = 0; n < count; n++)
         {
-            int row = Vehicles + n * 584;
+            int row = Vehicles + n * ScoreRowSize;
             if (data[row + 196] == 1 && I(row) == id) { player = row; break; }
         }
         if (player < 0) return Empty(now, SessionPhase.Connecting, "正在匹配本车计时与物理数据");
         if (data[player + 197] == 3) return Empty(now, SessionPhase.Replay, "游戏正在重播");
         if (data[player + 197] != 0) return Empty(now, SessionPhase.Idle, "等待玩家接管赛车");
 
-        var track = Name(Score); var model = Name(car + 32);
+        var track = Text(data, Score, 64); var model = Text(data, car + 32, 64);
         var stamp = Advance($"{track}|{I(Score + 64)}|{I(24)}|{id}|{model}", D(car + 12), now);
         var score = scoringClock.Observe(D(Score + 68), now);
         if (stamp is not { } t) return Empty(now, SessionPhase.Connecting, "等待 LMU 物理帧更新");
@@ -86,30 +89,30 @@ public sealed class LmuAdapter : MappedGameAdapter
         RaceTraffic? traffic = null;
         if (score is { } scored)
         {
-            var grid = new List<RaceCar>();
+            var grid = new List<RaceCar>(count);
+            int follower = -1, followerCount = 0;
+            double distance = D(Score + 88);
             for (int n = 0; n < count; n++)
             {
-                int row = Vehicles + n * 584;
+                int row = Vehicles + n * ScoreRowSize;
                 double vx = D(row + 288), vy = D(row + 296), vz = D(row + 304);
                 double speed = Math.Sqrt(vx * vx + vy * vy + vz * vz) * 3.6;
-                var name = Encoding.UTF8.GetString(data, row + 4, 32).Split('\0')[0].Trim();
-                double distance = D(Score + 88);
+                var name = Text(data, row + 4, 32);
+                if (data[row + 199] == data[player + 199] + 1) { follower = row; followerCount++; }
                 double? progress = distance > 0 && D(row + 104) >= 0 && D(row + 104) <= distance
                     ? BitConverter.ToInt16(data, row + 100) + D(row + 104) / distance : null;
                 grid.Add(new(I(row), data[row + 199], name, scored,
                     double.IsFinite(speed) && speed is >= 0 and <= 600 ? speed : null, false, progress, data[row + 198] == 1));
             }
-            var followers = Enumerable.Range(0, count).Select(n => Vehicles + n * 584)
-                .Where(row => data[row + 199] == data[player + 199] + 1).Take(2).ToArray();
-            if (followers.Length == 1 && I(followers[0] + 240) == 0)
-                Add(fields, "gapBehind", D(followers[0] + 232) * 1000, "ms", scored, "LMU.follower.mTimeBehindNext", 0, 3600000);
+            if (followerCount == 1 && I(follower + 240) == 0)
+                Add(fields, "gapBehind", D(follower + 232) * 1000, "ms", scored, "LMU.follower.mTimeBehindNext", 0, 3600000);
             bool race = I(Score + 64) is >= 10 and <= 13;
             traffic = new(id, grid, scored, race && data[Score + 108] is 5 or 6, race && data[Score + 108] == 8);
             if (race && I(player + 252) == 0)
                 Add(fields, "gapLeader", D(player + 244), "s", scored, "LMU.mTimeBehindLeader", 0, 3600);
             if (race) Add(fields, "lapsBehindLeader", I(player + 252), "lap", scored, "LMU.mLapsBehindLeader", 0, 1000);
         }
-        var native = new LmuNativeFrame(data,car,player,count,t,score);
+        var native = LmuNativeFrame.Capture(data, player, count, t, score);
         // Sector flag codes vary by build. Use the documented full-course signals.
         var yellowPhase = (sbyte)data[Score + 109];
         var fullCourse = data[Score + 108] == 6 || yellowPhase is >= 2 and <= 5;
@@ -117,5 +120,11 @@ public sealed class LmuAdapter : MappedGameAdapter
         var control = score is { } observed ? new RaceControlState(fullCourse, penalties >= 0 ? penalties : null, observed) { Blue = data[player + 504] == 6 } : null;
         return Live(now, model, track, I(44), fields) with
         { RaceControl = control, Traffic = traffic, Native = new(LmuSchema.Fields,native.Read,score.HasValue ? $"计时已连接 · {count} 辆参赛车" : "等待计时更新") };
+    }
+
+    internal static string Text(byte[] bytes, int offset, int length)
+    {
+        int end = Array.IndexOf(bytes, (byte)0, offset, length);
+        return Encoding.UTF8.GetString(bytes, offset, end < 0 ? length : end - offset).Trim();
     }
 }

@@ -42,6 +42,7 @@ public sealed partial class MainViewModel
     internal void ToggleWheelPresentation()
     {
         bool desired = screenPresentation.Show(WheelAutoPopup, WheelActivity, screenTurn);
+        ExitAiConversation();
         screenPresentation.Toggle(desired || pitHouseBridge.IsRadioVisible == true, screenTurn);
         UpdateWheelScreen();
     }
@@ -59,7 +60,7 @@ public sealed partial class MainViewModel
     private bool IsAnyWheelScreenRunning => wheelScreen.IsRunning || pitHouseBridge.IsRunning;
     public bool CanChangeWheelMode => !IsAnyWheelScreenRunning;
     public string WheelConnectionHelp => UsePitHouseBridge
-        ? "上传 DeltaTR KS Pro Fullscreen Radio 仪表，安装或升级桥接并重启 Pit House。先在 Pit House 选好比赛仪表，再开启屏显。使用专用文字字段；短按讲话键切换画面，长按 0.5 秒开始讲话，松开发送。"
+        ? "上传 DeltaTR KS Pro Fullscreen Radio 仪表，安装或升级桥接并重启 Pit House。先在 Pit House 选好比赛仪表，再开启屏显。使用专用文字字段；短按讲话键切换画面，双击开启 / 退出 AI 对话，长按 0.5 秒开始讲话，松开发送。AI 模式无需唤醒词。"
         : "先应用 DeltaTR KS Pro Fullscreen Radio 仪表，再退出 Pit House。独立模式会占用基座串口。";
     private string pitHousePath = "";
     public string PitHousePath { get => pitHousePath; set { pitHousePath = value; Changed(); } }
@@ -136,6 +137,7 @@ public sealed partial class MainViewModel
     }
     private async Task StopWheelScreensAsync()
     {
+        ExitAiConversation();
         await pitHouseBridge.StopAsync();
         await wheelScreen.StopAsync();
         screenPresentation.Reset(); screenTurn++;
@@ -159,9 +161,10 @@ public sealed partial class MainViewModel
             "listen" => wheelInputText.Length > 0 ? wheelInputText : "请讲话…",
             "think" => wheelInputError.Length > 0 ? wheelInputError : aiStop is not null ? LastQuestion : wheelInputText.Length > 0 ? wheelInputText : "正在识别…",
             "offline" => "未连接游戏",
-            "reply" => bubbleTurn == BubbleTurn.Alert ? LastRaceAlert : Answer, _ => ""
+            "reply" => bubbleTurn == BubbleTurn.Alert ? LastRaceAlert : Answer,
+            _ => AiConversation ? "AI 对话 · 长按讲话" : ""
         };
-        var message = new WheelMessage(state, text, unchecked((int)screenTurn));
+        var message = new WheelMessage(state, text, unchecked((int)screenTurn), AiVisual ? "ai" : WheelStyle);
         wheelScreen.Update(message);
         bool show = screenPresentation.Show(WheelAutoPopup, WheelActivity, screenTurn);
         pitHouseBridge.Update(message, WheelSmartSwitch ? show ? "radio" : "return" : "keep", screenTurn);

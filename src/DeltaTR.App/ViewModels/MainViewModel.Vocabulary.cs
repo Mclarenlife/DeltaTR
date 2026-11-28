@@ -11,7 +11,7 @@ public sealed partial class MainViewModel
     private RadioField selectedField = RadioVocabulary.Fields[0];
     private readonly Dictionary<string, string> drafts = [];
     private string vocabularyStatus = "";
-    public IReadOnlyList<RadioField> VocabularyFields { get; private set; } = [];
+    public IReadOnlyList<RadioField> VocabularyFields => activeQueries?.VocabularyFields ?? [];
     private IReadOnlyList<NativeField>? currentCatalog;
     private void UpdateSessionCatalog(RaceSnapshot? snapshot)
     {
@@ -19,11 +19,10 @@ public sealed partial class MainViewModel
         var next = snapshot?.Game == RacingGame.IRacing ? snapshot.Native?.Catalog : null;
         if (ReferenceEquals(currentCatalog,next)) return;
         currentCatalog=next;
-        VocabularyFields=RadioVocabulary.For(RacingGame.IRacing,next);
-        try { queries=new TelemetryQueries(CurrentPhrases,activeSettings.WakeWord,RacingGame.IRacing,next); }
+        try { activeQueries=new TelemetryQueries(CurrentPhrases,activeSettings.WakeWord,RacingGame.IRacing,next); }
         catch (ArgumentException e)
         {
-            queries=new TelemetryQueries(new Dictionary<string,string[]>(),"",RacingGame.IRacing,next);
+            activeQueries=new TelemetryQueries(new Dictionary<string,string[]>(),"",RacingGame.IRacing,next);
             VocabularyStatus="会话词库存在冲突，已使用内置问法：" + e.Message;
         }
         SelectedField=VocabularyFields.FirstOrDefault(f=>f.Key==SelectedField.Key)??VocabularyFields[0];
@@ -76,7 +75,7 @@ public sealed partial class MainViewModel
             Changed(); Changed(nameof(PhraseEditor)); Changed(nameof(FieldAvailability));
         }
     }
-    public string CatalogSummary => SelectedGame.Id == RacingGame.IRacing && (currentCatalog == null || isDemo)
+    public string CatalogSummary => SelectedGame.Id == RacingGame.IRacing && (currentCatalog == null || IsTestFeed)
         ? $"离线参考词库 · {VocabularyFields.Count} 项，连接后按 SDK 变量更新"
         : $"当前游戏词库 · {VocabularyFields.Count} 项";
     public string FieldAvailability
@@ -97,7 +96,7 @@ public sealed partial class MainViewModel
     }
     public string PhraseEditor
     {
-        get => drafts.TryGetValue(selectedField.Key, out var draft) ? draft : string.Join(Environment.NewLine, queries.FieldPhrases(selectedField.Key));
+        get => drafts.TryGetValue(selectedField.Key, out var draft) ? draft : string.Join(Environment.NewLine, Queries.FieldPhrases(selectedField.Key));
         set { drafts[selectedField.Key] = value; VocabularyStatus = "有未保存的修改"; Changed(); }
     }
     public string VocabularyStatus { get => vocabularyStatus; private set { vocabularyStatus = value; Changed(); } }
@@ -123,7 +122,8 @@ public sealed partial class MainViewModel
             next.Save(settingsPath);
             CancelVoice();
             activeSettings = next;
-            queries = nextQueries;
+            activeQueries = nextQueries;
+            Changed(nameof(FilteredVocabulary));
             drafts.Clear();
             Changed(nameof(PhraseEditor));
             VocabularyStatus = "已保存，下一次呼叫将使用新词库。";

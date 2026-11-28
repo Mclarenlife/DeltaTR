@@ -1,19 +1,34 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <SolidColorBrush x:Key="Canvas" Color="#F6F5F1"/>
-    <SolidColorBrush x:Key="Rail" Color="#EFEEE9"/>
+    <SolidColorBrush x:Key="Canvas" Color="#E9ECEB"/>
+    <SolidColorBrush x:Key="Rail" Color="#293638"/>
     <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Inset" Color="#F5F5F2"/>
-    <SolidColorBrush x:Key="Raised" Color="#ECEDE9"/>
-    <SolidColorBrush x:Key="Hover" Color="#E2E5E0"/>
-    <SolidColorBrush x:Key="Rule" Color="#D7DAD4"/>
-    <SolidColorBrush x:Key="InputBorder" Color="#A6ADA8"/>
-    <SolidColorBrush x:Key="TrackBrush" Color="#D2D7D2"/>
-    <SolidColorBrush x:Key="HandleBrush" Color="#838D89"/>
-    <SolidColorBrush x:Key="Ink" Color="#202523"/>
-    <SolidColorBrush x:Key="Secondary" Color="#49524D"/>
-    <SolidColorBrush x:Key="Subtle" Color="#606B64"/>
-    <SolidColorBrush x:Key="Accent" Color="#236445"/>
-    <SolidColorBrush x:Key="Selection" Color="#E6EFE8"/>
+    <SolidColorBrush x:Key="Inset" Color="#F1F3F2"/>
+    <SolidColorBrush x:Key="Raised" Color="#EAEDEB"/>
+    <SolidColorBrush x:Key="Hover" Color="#E0E6E2"/>
+    <SolidColorBrush x:Key="Rule" Color="#DCE1DE"/>
+    <SolidColorBrush x:Key="InputBorder" Color="#CFDBD6"/>
+    <SolidColorBrush x:Key="TrackBrush" Color="#D6DFDA"/>
+    <SolidColorBrush x:Key="HandleBrush" Color="#98A59F"/>
+    <SolidColorBrush x:Key="Ink" Color="#1C2729"/>
+    <SolidColorBrush x:Key="Secondary" Color="#405351"/>
+    <SolidColorBrush x:Key="Subtle" Color="#5A6B67"/>
+    <SolidColorBrush x:Key="Accent" Color="#AD4830"/>
+    <SolidColorBrush x:Key="Selection" Color="#FBE5DB"/>
     <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Danger" Color="#B22E37"/>
+    <SolidColorBrush x:Key="Danger" Color="#AD3940"/>
+    <SolidColorBrush x:Key="Trace0" Color="#B44728"/>
+    <SolidColorBrush x:Key="Trace1" Color="#257B83"/>
+    <SolidColorBrush x:Key="Trace2" Color="#7361A7"/>
+    <SolidColorBrush x:Key="Trace3" Color="#B25477"/>
+    <LinearGradientBrush x:Key="PanelFinish" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FFFFFF" Offset="0"/><GradientStop Color="#FEFEFF" Offset="1"/></LinearGradientBrush>
+    <SolidColorBrush x:Key="Stage" Color="#F8F9FA"/>
+    <LinearGradientBrush x:Key="Atmosphere" StartPoint="0,0" EndPoint="1,.82">
+        <GradientStop Color="#F6F7F9" Offset="0"/><GradientStop Color="#E5E9EE" Offset=".65"/><GradientStop Color="#F2F2F4" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="FrostTint" StartPoint="0,0" EndPoint="0.16,1" ColorInterpolationMode="ScRgbLinearInterpolation">
+        <GradientStop Color="#EFFFFFFF" Offset="0"/><GradientStop Color="#DAF4F5F7" Offset=".52"/><GradientStop Color="#D9E4E8ED" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="DockInk" Color="#43525B"/>
+    <SolidColorBrush x:Key="DockEmblem" Color="#BFFFFFFF"/>
+    <SolidColorBrush x:Key="DockHover" Color="#90FFFFFF"/>
 </ResourceDictionary>

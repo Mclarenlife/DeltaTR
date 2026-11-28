@@ -83,7 +83,7 @@ public sealed partial class MainViewModel
         var message = raceAlerts.TakeReady(ImperialUnits, raceReports);
         if (message == null)
         {
-            message = automation.TakeReady(frame, now, raceReports, ImperialUnits);
+            message = automation.TakeReady(frame, now, raceReports, ImperialUnits, activeQueries);
             if (message != null) AutomationStatus = $"上次执行 {now.ToLocalTime():HH:mm:ss} · {message}";
         }
         if (message == null) return;

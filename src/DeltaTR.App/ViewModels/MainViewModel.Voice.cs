@@ -8,10 +8,11 @@ namespace DeltaTR.App.ViewModels;
 public sealed partial class MainViewModel
 {
     private readonly WindowsSpeech speech = new();
-    private readonly ZipformerSpeech zipformer = new();
     private readonly SenseVoiceSpeech senseVoice = new();
-    private ZipformerTurn? zipformerTurn;
-    private bool CanRecognize => UseSenseVoice ? senseVoice.Installed : UseZipformer ? zipformer.Installed : speech.CanRecognize;
+    private bool CanRecognize => senseVoice.Installed;
+    private CancellationTokenSource? wheelPreview;
+    private DateTimeOffset nextWheelPreview;
+    private int captureGeneration;
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer voiceTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private CancellationTokenSource? aiStop;
@@ -23,6 +24,34 @@ public sealed partial class MainViewModel
     // Tentative display text only. It never enters the query/AI path before final recognition.
     private string wheelInputText = "";
     private string wheelInputError = "";
+    private bool aiConversation, aiReply;
+    public bool AiConversation => aiConversation;
+    public bool AiVisual => bubbleTurn != BubbleTurn.Alert && (aiConversation || aiReply && bubbleTurn == BubbleTurn.Reply);
+    public string AssistantStyle => AiVisual ? "ai" : DesktopStyle;
+
+    internal void ToggleAiConversation()
+    {
+        if (!HasGame || closing || processing || IsListening) return;
+        if (aiConversation) { ExitAiConversation(); return; }
+        CancelVoice();
+        aiConversation = true;
+        VoiceStatus = "AI 对话已开启 · 长按讲话，无需唤醒词";
+        screenPresentation.BeginVoice(); screenTurn++;
+        NotifyAiMode(); UpdateWheelScreen();
+    }
+
+    internal void ExitAiConversation()
+    {
+        if (!aiConversation) return;
+        CancelVoice();
+        UpdateWheelScreen();
+    }
+
+    private void NotifyAiMode()
+    {
+        Changed(nameof(AiConversation)); Changed(nameof(AiVisual)); Changed(nameof(AssistantStyle));
+        Changed(nameof(TalkHint)); Changed(nameof(OverlayCaption));
+    }
 
     private MicrophoneCapture? microphone;
     private MicrophoneCapture? levelMonitor;
@@ -38,9 +67,12 @@ public sealed partial class MainViewModel
 
     public ICommand SilenceCommand { get; private set; } = null!;
     public ICommand TestSpeakerCommand { get; private set; } = null!;
-    public string LastQuestion { get => lastQuestion; private set { lastQuestion = value; Changed(); Changed(nameof(OverlayStatus)); } }
+    public string LastQuestion { get => lastQuestion; private set { lastQuestion = value; Changed(); } }
     public string VoiceStatus { get => voiceStatus; private set { voiceStatus = value; Changed(); Changed(nameof(BubbleText)); } }
     public bool IsListening => microphone is not null;
+    public bool IsMicrophoneOpen => IsListening || levelMonitor is not null;
+    public string MicrophoneStatusLabel => IsListening ? "麦克风收音中" : levelMonitor is not null ? "麦克风测试中" :
+        VoiceEnabled ? "麦克风已关闭" : "按键讲话已禁用";
     internal int CaptureVersion => generation;
     public string TalkLabel => IsListening ? "正在聆听 · 松开发送" : processing ? "正在识别…" : $"按住讲话  ·  {SelectedTalkKey.Name}";
     public bool CanTalk => HasGame && voiceEnabled && CanRecognize && !processing && !closing;
@@ -58,14 +90,23 @@ public sealed partial class MainViewModel
         Changed(nameof(AcceptedInputLevel));
         Changed(nameof(InputMeterStatus));
     }
-    public bool VoiceEnabled { get => voiceEnabled; set { voiceEnabled = value; Changed(); Changed(nameof(CanTalk)); if (!value) CancelVoice(); } }
+    public bool VoiceEnabled
+    {
+        get => voiceEnabled;
+        set
+        {
+            if (voiceEnabled == value) return;
+            voiceEnabled = value;
+            Changed();
+            if (!value) CancelVoice();
+            else { Changed(nameof(CanTalk)); Changed(nameof(MicrophoneStatusLabel)); }
+        }
+    }
     public bool SpeakReplies { get => speakReplies; set { speakReplies = value; Changed(); if (!value) speech.StopSpeaking(); } }
     public int Volume { get; set; } = 80;
-    public string RecognitionDescription => UseSenseVoice
-        ? senseVoice.Installed ? "SenseVoice · 本机中文整句识别 · 支持词库匹配和唤醒词 · 首次加载稍慢" : "缺少 SenseVoice 模型，请使用完整发布目录。"
-        : UseZipformer
-        ? zipformer.Installed ? "Zipformer · 本机中英双语识别" + (senseVoice.Installed ? " · 未匹配时由 SenseVoice 复核遥测问句" : "") : "缺少 Zipformer 模型，请使用完整的发布目录。"
-        : speech.RecognitionDescription;
+    public string RecognitionDescription => senseVoice.Installed
+        ? "SenseVoice · 本机中文识别 · 支持自定义词库与唤醒词"
+        : "缺少 SenseVoice 模型，请使用完整发布目录。";
     public string OutputDescription => speech.CloudVoice is { } cloud
         ? "腾讯云 · " + TencentVoices.First(v => v.Id == cloud.Voice).Name : speech.OutputDescription;
 
@@ -90,7 +131,7 @@ public sealed partial class MainViewModel
             Answer = "驾驶会话已变化，请重新提问。";
             return null;
         }
-        var reply = queries.Answer(liveQuestion, snapshot, now);
+        var reply = Queries.Answer(liveQuestion, snapshot, now);
         RadioAnswerLabel = reply.HasVerifiedData && snapshot is not null && reply.EvidenceFields.Length > 0
             ? $"遥测更新于 {reply.EvidenceFields.Min(key => snapshot.Reading(key)!.ObservedAt).ToLocalTime():HH:mm:ss}"
             : "比赛工程师";
@@ -122,16 +163,24 @@ public sealed partial class MainViewModel
             if (!closing && !IsListening && !processing) { VoiceStatus = text; OutputStatus(text); }
         });
         if (!CanRecognize) VoiceStatus = RecognitionDescription;
-        voiceTimer.Tick += async (_, _) => { if (IsListening && DateTimeOffset.UtcNow - captureStarted > TimeSpan.FromSeconds(15)) await EndTalkAsync(); };
+        voiceTimer.Tick += async (_, _) =>
+        {
+            if (microphone is { } capture && (capture.HasEnded || DateTimeOffset.UtcNow - captureStarted > TimeSpan.FromSeconds(15)))
+                await EndTalkAsync();
+            else if (microphone is { } listening && IsAnyWheelScreenRunning && wheelPreview is null && captureGeneration == generation &&
+                     DateTimeOffset.UtcNow >= nextWheelPreview)
+                await PreviewWheelInputAsync(listening);
+        };
         voiceTimer.Start();
     }
 
     public void BeginTalk()
     {
         if (!CanTalk || IsListening) return;
+        aiReply = false;
         StopMicrophoneTest();
         SetBubbleTurn(BubbleTurn.Listening);
-        generation++;
+        captureGeneration = ++generation;
         wheelInputText = ""; wheelInputError = "";
         aiStop?.Cancel();
         speech.StopSpeaking();
@@ -140,36 +189,44 @@ public sealed partial class MainViewModel
             var capture = new MicrophoneCapture(SelectedInput?.Number ?? -1); microphone = capture;
             capture.SetProcessing(EnhanceVoice, ReduceNoise);
             capture.LevelChanged += level => dispatcher.BeginInvoke(() => { if (microphone == capture) AudioLevel = level; });
-            if (UseZipformer || IsAnyWheelScreenRunning && zipformer.Installed)
-            {
-                var captureGeneration = generation;
-                zipformerTurn = zipformer.Begin(activeSettings.WakeWord, CurrentPhrases.Values.SelectMany(x => x), queries.RecognitionPhrases,
-                    text => dispatcher.BeginInvoke(() =>
-                    {
-                        if (microphone != capture || captureGeneration != generation || closing) return;
-                        wheelInputText = text; UpdateWheelScreen();
-                    }));
-                capture.SamplesAvailable += zipformerTurn.Accept;
-            }
             capture.Start(); captureStarted = DateTimeOffset.UtcNow;
+            nextWheelPreview = captureStarted.AddMilliseconds(800);
             VoiceStatus = "正在聆听 · 最长 15 秒";
             UpdateWheelScreen();
         }
-        catch (Exception e) { zipformerTurn?.Dispose(); zipformerTurn = null; microphone?.Dispose(); microphone = null; VoiceStatus = "无法开始语音输入：" + e.Message; wheelInputError = VoiceStatus; hideAfter = DateTimeOffset.UtcNow + ReadingTime; }
+        catch (Exception e) { microphone?.Dispose(); microphone = null; VoiceStatus = "无法开始语音输入：" + e.Message; wheelInputError = VoiceStatus; hideAfter = DateTimeOffset.UtcNow + ReadingTime; }
         VoiceChanged();
+    }
+
+    private async Task PreviewWheelInputAsync(MicrophoneCapture capture)
+    {
+        // A single pending decode bounds memory even when loading the model takes several ticks.
+        nextWheelPreview = DateTimeOffset.UtcNow.AddSeconds(1);
+        var wave = capture.CreatePreviewWave(InputThreshold);
+        if (wave is null) return;
+        using var stop = new CancellationTokenSource();
+        wheelPreview = stop;
+        try
+        {
+            var text = await senseVoice.PreviewAsync(wave, activeSettings.WakeWord, Queries.RecognitionPhrases, stop.Token, AiConversation);
+            if (stop.IsCancellationRequested || microphone != capture || captureGeneration != generation || closing || !IsAnyWheelScreenRunning || text.Length == 0) return;
+            wheelInputText = text;
+            Changed(nameof(BubbleText));
+            UpdateWheelScreen();
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception e) { System.Diagnostics.Trace.TraceWarning("方向盘输入预览：" + e.Message); }
+        finally { wheelPreview = null; }
     }
 
     public async Task EndTalkAsync()
     {
         var capture = microphone;
         if (capture is null) return;
-        var engine = activeSettings.EffectiveEngine;
+        var inputInterrupted = capture.HasEnded;
         var wakeWord = activeSettings.WakeWord;
-        var vocabulary = queries.RecognitionPhrases;
-        using var zipTurn = zipformerTurn;
-        zipformerTurn = null;
-        // For offline/Windows engines the streaming turn provides a UI draft only.
-        if (engine != SpeechEngine.Zipformer) zipTurn?.Dispose();
+        var vocabulary = Queries.RecognitionPhrases;
+        wheelPreview?.Cancel();
         microphone = null; processing = true; AudioLevel = 0; VoiceStatus = "正在识别…"; VoiceChanged();
         UpdateWheelScreen();
         var turn = ++generation;
@@ -179,8 +236,9 @@ public sealed partial class MainViewModel
             byte[] wave;
             using (capture)
             {
-                wave = await capture.StopAsync();
+                await capture.StopRecordingAsync();
                 cancellation.Token.ThrowIfCancellationRequested();
+                if (inputInterrupted) throw new System.IO.IOException("麦克风采集意外中断。");
                 LastInput = $"峰值 {capture.PeakPercent:0.0}% · 时长 {capture.CapturedMilliseconds / 1000d:0.0} 秒";
                 if (capture.CapturedMilliseconds < 120 || !MicrophoneCapture.MeetsInputThreshold(capture.PeakPercent, InputThreshold))
                 {
@@ -197,20 +255,11 @@ public sealed partial class MainViewModel
                     wheelInputError = VoiceStatus;
                     return;
                 }
+                wave = capture.CreateRecordedWave();
             }
-            var result = engine == SpeechEngine.SenseVoice
-                ? await senseVoice.RecognizeAsync(wave, wakeWord, vocabulary, cancellation.Token)
-                : engine == SpeechEngine.Zipformer && zipTurn is not null ? await zipTurn.FinishAsync(cancellation.Token)
-                : await speech.RecognizeAsync(wave, cancellation.Token, wakeWord, Confidence / 100f, vocabulary);
+            var result = await senseVoice.RecognizeAsync(wave, wakeWord, vocabulary, cancellation.Token, AiConversation);
             if (closing || turn != generation) return;
-            if (engine == SpeechEngine.Zipformer && result.Text is null && senseVoice.Installed)
-            {
-                VoiceStatus = "正在复核遥测问句…";
-                result = await senseVoice.RecheckTelemetryAsync(result, wave, wakeWord, vocabulary, cancellation.Token);
-                if (closing || turn != generation) return;
-            }
             LastInput += " · " + result.DisplayMessage;
-            if (result.Text is not null && result.Confidence is { } confidence) LastInput += $"（置信度 {confidence:P0}）";
             if (result.Text is null) { VoiceStatus = result.Message; wheelInputError = result.Message; }
             else
             {
@@ -238,6 +287,8 @@ public sealed partial class MainViewModel
 
     public void CancelVoice()
     {
+        aiConversation = aiReply = false;
+        NotifyAiMode();
         clarification = null;
         StopMicrophoneTest();
         SetBubbleTurn(BubbleTurn.Idle);
@@ -245,11 +296,23 @@ public sealed partial class MainViewModel
         wheelInputText = ""; wheelInputError = "";
         aiStop?.Cancel(); conversation.Clear(); conversationSession = null;
         var capture = microphone; microphone = null; capture?.Dispose();
-        zipformerTurn?.Dispose(); zipformerTurn = null;
+        wheelPreview?.Cancel();
         speech.StopSpeaking(); AudioLevel = 0; VoiceStatus = !CanRecognize ? RecognitionDescription : VoiceEnabled ? "待命 · 麦克风已关闭" : "按键讲话已关闭"; VoiceChanged();
     }
 
-    private void VoiceChanged() { Changed(nameof(InputMeterStatus)); Changed(nameof(IsListening)); Changed(nameof(TalkLabel)); Changed(nameof(CanTalk)); Changed(nameof(CanTestMicrophone)); }
+    private void VoiceChanged()
+    {
+        Changed(nameof(InputMeterStatus)); Changed(nameof(IsListening)); Changed(nameof(TalkLabel));
+        Changed(nameof(CanTalk)); Changed(nameof(CanTestMicrophone));
+        NotifyMicrophoneStatus();
+        UpdateBubble();
+    }
+
+    private void NotifyMicrophoneStatus()
+    {
+        Changed(nameof(IsMicrophoneOpen));
+        Changed(nameof(MicrophoneStatusLabel));
+    }
 
     private void StartMicrophoneTest()
     {
@@ -267,17 +330,19 @@ public sealed partial class MainViewModel
             if (error is not null) LastInput = "麦克风连接中断：" + error.Message;
         });
         monitor.Start();
+        NotifyMicrophoneStatus();
         Changed(nameof(InputMeterStatus));
         LastInput = $"正在测试「{SelectedInput?.Name}」，请讲话并观察电平。";
         VoiceStatus = "正在测试麦克风";
         Changed(nameof(TestMicrophoneLabel));
     }
 
-    private void StopMicrophoneTest()
+    internal void StopMicrophoneTest()
     {
         if (levelMonitor is not { } monitor) return;
         levelMonitor = null;
         monitor.Dispose();
+        NotifyMicrophoneStatus();
         AudioLevel = 0;
         LastInput = $"麦克风测试已结束 · 峰值 {monitor.PeakPercent:0.0}%";
         if (VoiceStatus == "正在测试麦克风") VoiceStatus = "待命 · 麦克风已关闭";
@@ -294,10 +359,12 @@ public sealed partial class MainViewModel
         LastQuestion = text.Trim();
         var native = stopped ? null : store.Latest;
         strategyTelemetry.Observe(native, DateTimeOffset.UtcNow);
-        var snapshot = Core.DisplayUnits.ForDisplay(native, ImperialUnits);
+        var snapshot = Core.DisplayUnits.ForReading(native, ImperialUnits);
         liveQuestion = null;
         RadioAnswerLabel = "比赛工程师";
-        var questionForAi = AiRadio.AfterWakeWord(text, activeSettings.WakeWord);
+        var questionForAi = AiRadio.AfterWakeWord(text, activeSettings.WakeWord) ?? (AiConversation ? text.Trim() : null);
+        aiReply = questionForAi is not null;
+        NotifyAiMode();
         var pending = clarification;
         clarification = null;
         if (questionForAi is null)
@@ -305,7 +372,7 @@ public sealed partial class MainViewModel
             var now = DateTimeOffset.UtcNow;
             liveQuestion = text;
             if (pending is { } prompt && prompt.Game == SelectedGame.Id && prompt.Session == snapshot?.SessionId && now <= prompt.Until)
-                liveQuestion = queries.CompleteWheelQuestion(prompt.Wheel, text);
+                liveQuestion = Queries.CompleteWheelQuestion(prompt.Wheel, text);
             liveQuestionSession = snapshot?.SessionId;
             var reply = RefreshLocalAnswer(snapshot, now);
             if (reply?.WheelToClarify is { } wheel)
@@ -326,6 +393,7 @@ public sealed partial class MainViewModel
         {
             using var cancellation = new CancellationTokenSource();
             aiStop = cancellation;
+            UpdateBubble();
             if (conversationSession != snapshot?.SessionId) conversation.Clear();
             conversationSession = snapshot?.SessionId;
             VoiceStatus = "AI 正在回答…";
@@ -344,7 +412,7 @@ public sealed partial class MainViewModel
                 conversation.Add(new("user", questionForAi));
                 conversation.Add(new("assistant", reply));
                 if (conversation.Count > 6) conversation.RemoveRange(0, 2);
-                Answer = (isDemo ? "【演示数据】" : "") + reply;
+                Answer = (IsTestFeed ? "【测试数据】" : "") + reply;
                 VoiceStatus = "AI 已回复";
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
@@ -354,10 +422,13 @@ public sealed partial class MainViewModel
                 Answer = e is OperationCanceledException ? "AI 请求超时，请重试。" : "AI 请求失败：" + e.Message;
                 VoiceStatus = "AI 未能回答";
             }
-            finally { if (aiStop == cancellation) aiStop = null; }
+            finally
+            {
+                if (aiStop == cancellation) { aiStop = null; UpdateBubble(); }
+            }
         }
-        hideAfter = DateTimeOffset.UtcNow + (IsAnyWheelScreenRunning
-            ? DeltaTR.Hardware.Moza.WheelScreen.ReadingDuration(Answer) : ReadingTime);
+        LogExchange();
+        hideAfter = DateTimeOffset.UtcNow + MessageReadingTime(Answer);
         if (SpeakReplies) speech.Speak(Answer, Volume);
     }
 }

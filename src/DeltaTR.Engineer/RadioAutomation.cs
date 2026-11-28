@@ -30,6 +30,12 @@ public sealed class RadioAutomation
         if (lastCapture is { } previous && frame.CapturedAt > previous && frame.CapturedAt - previous <= Metrics.MaxAge)
             drivingSeconds += (frame.CapturedAt - previous).TotalSeconds;
         lastCapture = frame.CapturedAt;
+        if (rules.Count == 0)
+        {
+            schedules.Clear();
+            pending.Clear();
+            return;
+        }
         var active = rules.Where(r => r.Game == frame.Game && r.Enabled && Valid(r)).GroupBy(r => r.Id).Select(g => g.First()).Take(40).ToArray();
         foreach (var id in schedules.Keys.Except(active.Select(r => r.Id)).ToArray()) { schedules.Remove(id); pending.Remove(id); }
         foreach (var rule in active)
@@ -62,24 +68,32 @@ public sealed class RadioAutomation
         catch (ArgumentException) { return false; }
     }
 
-    public string? TakeReady(RaceSnapshot frame, DateTimeOffset now, RaceReports reports, bool imperial)
+    public string? TakeReady(RaceSnapshot frame, DateTimeOffset now, RaceReports reports, bool imperial) =>
+        TakeReady(frame, now, reports, imperial, null);
+
+    public string? TakeReady(RaceSnapshot frame, DateTimeOffset now, RaceReports reports, bool imperial, TelemetryQueries? queries)
     {
-        var next = pending.OrderBy(p => p.Value.At).FirstOrDefault();
-        if (next.Value == null) return null;
+        if (pending.Count == 0) return null;
+        var next = pending.MinBy(p => p.Value.At);
         pending.Remove(next.Key);
-        return Render(next.Value.Rule, frame, now, reports, imperial);
+        return Render(next.Value.Rule, frame, now, reports, imperial, queries);
     }
 
-    public static string Render(AutomationRule rule, RaceSnapshot frame, DateTimeOffset now, RaceReports reports, bool imperial)
+    public static string Render(AutomationRule rule, RaceSnapshot frame, DateTimeOffset now, RaceReports reports, bool imperial) =>
+        Render(rule, frame, now, reports, imperial, null);
+
+    public static string Render(AutomationRule rule, RaceSnapshot frame, DateTimeOffset now, RaceReports reports,
+        bool imperial, TelemetryQueries? queries)
     {
         if (frame.Phase != SessionPhase.Live || frame.Game != rule.Game || !RaceReports.Fresh(frame.CapturedAt, now))
             return "等待当前游戏的有效驾驶数据。";
-        var query = new TelemetryQueries(new Dictionary<string, string[]>(), "", frame.Game, frame.Native?.Catalog);
-        var display = DisplayUnits.ForDisplay(frame, imperial)!;
+        RaceSnapshot? display = null;
         string Query(string metric)
         {
-            var reply = query.AnswerMetric(metric, display, now);
-            return reply.Text.Replace("【演示数据】", "");
+            queries ??= new TelemetryQueries(new Dictionary<string, string[]>(), "", frame.Game, frame.Native?.Catalog);
+            display ??= DisplayUnits.ForReading(frame, imperial);
+            var reply = queries.AnswerMetric(metric, display, now);
+            return reply.Text.Replace("【测试数据】", "");
         }
         string Read(RadioAction action)
         {
@@ -108,6 +122,6 @@ public sealed class RadioAutomation
                 default: return "";
             }
         }
-        return (frame.Origin == DataOrigin.Synthetic ? "【演示数据】" : "") + string.Concat(rule.Actions.Select(Read));
+        return (frame.Origin == DataOrigin.Synthetic ? "【测试数据】" : "") + string.Concat(rule.Actions.Select(Read));
     }
 }

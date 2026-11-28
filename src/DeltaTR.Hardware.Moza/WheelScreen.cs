@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace DeltaTR.Hardware.Moza;
 
 public sealed record WheelPort(string Port, string Name);
-public sealed record WheelMessage(string State, string Text, int Turn = 0);
+public sealed record WheelMessage(string State, string Text, int Turn = 0, string Style = "studio");
 
 /// <summary>Opt-in, exclusive display connection. Pit House is never stopped by this service.</summary>
 public sealed class WheelScreen : IAsyncDisposable
@@ -130,10 +130,15 @@ public sealed class WheelScreen : IAsyncDisposable
         int first = page * RowCount;
         int count = Math.Min(RowCount, lines.Count - first);
         var result = new string[RowCount];
+        // All centered 44-pixel rows sit at y = 14 (mod 22). Offsetting each
+        // baseline by 1 or 2 pixels identifies the theme without taking bytes
+        // away from the text or changing the v4 bridge's state|y|text format.
+        // Older dashboards can render these coordinates directly.
+        int offset = message.Style switch { "apex" => 1, "glass" or "ai" => 2, _ => 0 };
         for (int row = 0; row < result.Length; row++)
         {
             int y = row < count ? (248 - count * 44) / 2 + row * 44 : 102;
-            result[row] = $"{state}|{y}|" + (row < count ? lines[first + row] : "");
+            result[row] = $"{state}|{y + offset}|" + (row < count ? lines[first + row] : "");
         }
         return result;
     }

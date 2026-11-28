@@ -99,7 +99,7 @@
           "plugins": [],
           "type": "Image.qml",
           "image": {
-            "src": "MD5/54750644adcb259a8a205db89af75365.png"
+            "src": "MD5/911a29eee5462a29e93d5531b9d240ad.png"
           }
         },
         {
@@ -163,7 +163,151 @@
           "plugins": [],
           "type": "Image.qml",
           "image": {
-            "src": "MD5/28522268786692952ad21a0143e731c3.gif"
+            "src": "MD5/56046931eb4f6eb178f11d883721fca9.gif"
+          }
+        },
+        {
+          "actions": {},
+          "binding": {
+            "general.visible": {
+              "type": "METHOD_CHAINING",
+              "methods": [
+                "Telemetry.get(\"v1/gameData/DeltaTRRadio\").value",
+                "(((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22) === 2"
+              ]
+            }
+          },
+          "borderStyle": {
+            "allBorders": 0,
+            "allCornerRadius": 0,
+            "borderColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "bordersBottom": 0,
+            "bordersLeft": 0,
+            "bordersRight": 0,
+            "bordersTop": 0,
+            "radiusBottomLeft": 0,
+            "radiusBottomRight": 0,
+            "radiusTopLeft": 0,
+            "radiusTopRight": 0
+          },
+          "children": [],
+          "effect": {
+            "blinkDelay": 250,
+            "blinkEnabled": false,
+            "blurRadius": 0,
+            "gravitySensorEnabled": false,
+            "opacity": 100,
+            "outerShadow": {
+              "blur": 0,
+              "color": {
+                "color": "#00000000",
+                "type": "SOLID"
+              },
+              "depth": 0,
+              "direction": 0
+            },
+            "rotation": 0
+          },
+          "general": {
+            "backgroundColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "borderColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "borderRadius": 0,
+            "borderWidth": 0,
+            "height": 152,
+            "locked": false,
+            "visible": false,
+            "width": 748,
+            "x": 16,
+            "y": 48
+          },
+          "id": 2111,
+          "macros": {},
+          "name": "AI first frame",
+          "plugins": [],
+          "type": "Image.qml",
+          "image": {
+            "src": "MD5/bbebbef6c99254785babad03cfd3fa75.png"
+          }
+        },
+        {
+          "actions": {},
+          "binding": {
+            "general.visible": {
+              "type": "METHOD_CHAINING",
+              "methods": [
+                "Telemetry.get(\"v1/gameData/DeltaTRRadio\").value",
+                "(((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22) === 2"
+              ]
+            }
+          },
+          "borderStyle": {
+            "allBorders": 0,
+            "allCornerRadius": 0,
+            "borderColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "bordersBottom": 0,
+            "bordersLeft": 0,
+            "bordersRight": 0,
+            "bordersTop": 0,
+            "radiusBottomLeft": 0,
+            "radiusBottomRight": 0,
+            "radiusTopLeft": 0,
+            "radiusTopRight": 0
+          },
+          "children": [],
+          "effect": {
+            "blinkDelay": 250,
+            "blinkEnabled": false,
+            "blurRadius": 0,
+            "gravitySensorEnabled": false,
+            "opacity": 100,
+            "outerShadow": {
+              "blur": 0,
+              "color": {
+                "color": "#00000000",
+                "type": "SOLID"
+              },
+              "depth": 0,
+              "direction": 0
+            },
+            "rotation": 0
+          },
+          "general": {
+            "backgroundColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "borderColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "borderRadius": 0,
+            "borderWidth": 0,
+            "height": 152,
+            "locked": false,
+            "visible": false,
+            "width": 748,
+            "x": 16,
+            "y": 48
+          },
+          "id": 2112,
+          "macros": {},
+          "name": "AI silk wave",
+          "plugins": [],
+          "type": "Image.qml",
+          "image": {
+            "src": "MD5/2096f2e4152a22a3275b8e471d91f9e5.gif"
           }
         },
         {
@@ -268,7 +412,7 @@
               "type": "METHOD_CHAINING",
               "methods": [
                 "Telemetry.get(\"v1/gameData/DeltaTRRadio\").value",
-                "String(_result || \"\").split(\"|\")[0] === \"listen\""
+                "String(_result || \"\").split(\"|\")[0] === \"listen\" && !((((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22) === 2)"
               ]
             }
           },
@@ -330,7 +474,79 @@
           "plugins": [],
           "type": "Image.qml",
           "image": {
-            "src": "MD5/fc3d4d421f072fd9a2fd6792102b3dfb.gif"
+            "src": "MD5/0e662c490c942ee9a4415a623c682265.gif"
+          }
+        },
+        {
+          "actions": {},
+          "binding": {
+            "general.visible": {
+              "type": "METHOD_CHAINING",
+              "methods": [
+                "Telemetry.get(\"v1/gameData/DeltaTRRadio\").value",
+                "String(_result || \"\").split(\"|\")[0] === \"listen\" && ((((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22) === 2)"
+              ]
+            }
+          },
+          "borderStyle": {
+            "allBorders": 0,
+            "allCornerRadius": 0,
+            "borderColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "bordersBottom": 0,
+            "bordersLeft": 0,
+            "bordersRight": 0,
+            "bordersTop": 0,
+            "radiusBottomLeft": 0,
+            "radiusBottomRight": 0,
+            "radiusTopLeft": 0,
+            "radiusTopRight": 0
+          },
+          "children": [],
+          "effect": {
+            "blinkDelay": 250,
+            "blinkEnabled": false,
+            "blurRadius": 0,
+            "gravitySensorEnabled": false,
+            "opacity": 100,
+            "outerShadow": {
+              "blur": 0,
+              "color": {
+                "color": "#00000000",
+                "type": "SOLID"
+              },
+              "depth": 0,
+              "direction": 0
+            },
+            "rotation": 0
+          },
+          "general": {
+            "backgroundColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "borderColor": {
+              "color": "#00000000",
+              "type": "SOLID"
+            },
+            "borderRadius": 0,
+            "borderWidth": 0,
+            "height": 248,
+            "locked": false,
+            "visible": false,
+            "width": 780,
+            "x": 0,
+            "y": 0
+          },
+          "id": 2110,
+          "macros": {},
+          "name": "AI recording halo",
+          "plugins": [],
+          "type": "Image.qml",
+          "image": {
+            "src": "MD5/dadaa521c77cc66442df344448fb3715.gif"
           }
         },
         {
@@ -347,7 +563,7 @@
               "type": "METHOD_CHAINING",
               "methods": [
                 "Telemetry.get(\"v1/gameData/DeltaTRRadio\").value",
-                "Number(String(_result || \"\").split(\"|\")[1]) || 102"
+                "(Number(String(_result || \"\").split(\"|\")[1]) || 102) - (((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22)"
               ]
             }
           },
@@ -409,7 +625,7 @@
           "plugins": [],
           "text": {
             "fontColor": {
-              "color": "#FFF2F8F7",
+              "color": "#FFF6F1E8",
               "type": "SOLID"
             },
             "fontFamily": "Source Han Sans CN",
@@ -449,7 +665,7 @@
               "type": "METHOD_CHAINING",
               "methods": [
                 "Telemetry.get(\"v1/gameData/DeltaTRRadio2\").value",
-                "Number(String(_result || \"\").split(\"|\")[1]) || 102"
+                "(Number(String(_result || \"\").split(\"|\")[1]) || 102) - (((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22)"
               ]
             }
           },
@@ -511,7 +727,7 @@
           "plugins": [],
           "text": {
             "fontColor": {
-              "color": "#FFF2F8F7",
+              "color": "#FFF6F1E8",
               "type": "SOLID"
             },
             "fontFamily": "Source Han Sans CN",
@@ -551,7 +767,7 @@
               "type": "METHOD_CHAINING",
               "methods": [
                 "Telemetry.get(\"v1/gameData/DeltaTRRadio3\").value",
-                "Number(String(_result || \"\").split(\"|\")[1]) || 102"
+                "(Number(String(_result || \"\").split(\"|\")[1]) || 102) - (((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22)"
               ]
             }
           },
@@ -613,7 +829,7 @@
           "plugins": [],
           "text": {
             "fontColor": {
-              "color": "#FFF2F8F7",
+              "color": "#FFF6F1E8",
               "type": "SOLID"
             },
             "fontFamily": "Source Han Sans CN",
@@ -653,7 +869,7 @@
               "type": "METHOD_CHAINING",
               "methods": [
                 "Telemetry.get(\"v1/gameData/DeltaTRRadio4\").value",
-                "Number(String(_result || \"\").split(\"|\")[1]) || 102"
+                "(Number(String(_result || \"\").split(\"|\")[1]) || 102) - (((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22)"
               ]
             }
           },
@@ -715,7 +931,7 @@
           "plugins": [],
           "text": {
             "fontColor": {
-              "color": "#FFF2F8F7",
+              "color": "#FFF6F1E8",
               "type": "SOLID"
             },
             "fontFamily": "Source Han Sans CN",
@@ -755,7 +971,7 @@
               "type": "METHOD_CHAINING",
               "methods": [
                 "Telemetry.get(\"v1/gameData/DeltaTRRadio5\").value",
-                "Number(String(_result || \"\").split(\"|\")[1]) || 102"
+                "(Number(String(_result || \"\").split(\"|\")[1]) || 102) - (((Number(String(_result || \"\").split(\"|\")[1]) || 102) + 8) % 22)"
               ]
             }
           },
@@ -817,7 +1033,7 @@
           "plugins": [],
           "text": {
             "fontColor": {
-              "color": "#FFF2F8F7",
+              "color": "#FFF6F1E8",
               "type": "SOLID"
             },
             "fontFamily": "Source Han Sans CN",
@@ -969,19 +1185,22 @@
   },
   "id": 0,
   "imageResources": [
-    "MD5/54750644adcb259a8a205db89af75365.png",
-    "MD5/28522268786692952ad21a0143e731c3.gif",
-    "MD5/fc3d4d421f072fd9a2fd6792102b3dfb.gif",
+    "MD5/911a29eee5462a29e93d5531b9d240ad.png",
+    "MD5/56046931eb4f6eb178f11d883721fca9.gif",
+    "MD5/bbebbef6c99254785babad03cfd3fa75.png",
+    "MD5/2096f2e4152a22a3275b8e471d91f9e5.gif",
+    "MD5/0e662c490c942ee9a4415a623c682265.gif",
+    "MD5/dadaa521c77cc66442df344448fb3715.gif",
     "MD5/94d63aa9ed465fd668fa96c27c982ef1.png"
   ],
-  "lastModified": 1794384004,
+  "lastModified": 1795824000,
   "macros": {},
   "name": "DeltaTR KS Pro Fullscreen Radio",
   "plugins": [],
   "type": "Window.qml",
   "version": "1.1.1",
   "window": {
-    "GUID": "deltatr-ks-pro-radio-rounded-v9",
+    "GUID": "deltatr-ks-pro-ai-dialog-v13",
     "defaultScreenId": 0,
     "idealDeviceInfos": [
       {

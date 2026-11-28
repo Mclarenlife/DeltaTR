@@ -23,10 +23,9 @@ public partial class SettingsView : UserControl
             }
         };
     }
-    private void JumpToSection(object sender, RoutedEventArgs e)
+    private void CategoryChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is Button { Tag: FrameworkElement section })
-            SettingsScroll.ScrollToVerticalOffset(section.TranslatePoint(new Point(), Sections).Y);
+        if (ReferenceEquals(e.OriginalSource, sender)) SettingsScroll?.ScrollToTop();
     }
 
     private void ToggleBinding(object sender, RoutedEventArgs e)

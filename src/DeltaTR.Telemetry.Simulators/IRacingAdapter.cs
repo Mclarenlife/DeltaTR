@@ -155,8 +155,11 @@ public sealed class IRacingAdapter() : MappedGameAdapter(RacingGame.IRacing, @"L
             variables.ContainsKey("CarIdxPosition") ? "SDK 计时已连接" : "等待 SDK 提供车辆排名数组") };
     }
 
-    private static string Text(byte[] bytes, int at, int length) =>
-        Encoding.ASCII.GetString(bytes, at, length).Split('\0')[0];
+    private static string Text(byte[] bytes, int at, int length)
+    {
+        int end = Array.IndexOf(bytes, (byte)0, at, length);
+        return Encoding.ASCII.GetString(bytes, at, end < 0 ? length : end - at);
+    }
 
     private void LoadWeekend(MemoryMappedViewAccessor v)
     {

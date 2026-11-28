@@ -11,9 +11,21 @@
         </ControlTemplate>
     </Window.Template>
     <Grid Background="Transparent" MouseLeftButtonDown="DragHeader">
-        <views:AssistantSurface x:Name="Surface" Placement="{Binding TextPlacement}"/>
-        <Button Content="×" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0" Padding="7,1" Click="CloseOverlay" AutomationProperties.Name="关闭屏显">
-            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Action}"><Setter Property="Visibility" Value="Hidden"/>
+        <views:AssistantSurface x:Name="Surface" Placement="{Binding TextPlacement, NotifyOnTargetUpdated=True}" TargetUpdated="PlacementUpdated"/>
+        <Button HorizontalAlignment="Right" VerticalAlignment="Top" Width="20" Height="20" Cursor="Hand"
+                ToolTip="关闭悬浮窗" Click="CloseOverlay" AutomationProperties.Name="关闭悬浮窗">
+            <Button.Style><Style TargetType="Button">
+                <Setter Property="Visibility" Value="Hidden"/>
+                <Setter Property="Template">
+                    <Setter.Value><ControlTemplate TargetType="Button">
+                        <Border x:Name="Disc" CornerRadius="10" Background="{DynamicResource Surface}" BorderThickness="1" BorderBrush="{DynamicResource Rule}">
+                            <Path Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="{DynamicResource Ink}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M1,1 L7,7 M7,1 L1,7"/>
+                        </Border>
+                        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Disc" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers>
+                    </ControlTemplate></Setter.Value>
+                </Setter>
                 <Style.Triggers><DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
             </Style></Button.Style>
         </Button>

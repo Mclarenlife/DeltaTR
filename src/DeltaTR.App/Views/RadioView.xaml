@@ -1,75 +1,141 @@
-<UserControl x:Class="DeltaTR.App.Views.RadioView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="DeltaTR.App.Views.RadioView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="clr-namespace:DeltaTR.App.Views">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="RaceWorkspace.xaml"/></ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource Card}" Padding="24">
-            <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="中文通话" Style="{StaticResource Eyebrow}" VerticalAlignment="Center"/>
-                    <TextBlock Text="当前通话" Style="{StaticResource SectionTitle}"/>
-                </DockPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,20,0,16">
-                    <StackPanel>
-                        <TextBlock Text="车手" Style="{StaticResource Eyebrow}"/>
-                        <TextBlock Text="{Binding LastQuestion}" TextWrapping="Wrap" Margin="0,4,0,24" FontSize="15"/>
-                        <Border BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Padding="16,0,4,4">
-                            <StackPanel>
-                                <TextBlock Text="工程师" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                <TextBlock Text="{Binding Answer}" TextWrapping="Wrap" FontSize="21" LineHeight="34" Margin="0,8"/>
-                                <TextBlock Text="{Binding RadioAnswerLabel}" Style="{StaticResource Eyebrow}" TextWrapping="Wrap"/>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1.48*"/><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <views:SurfaceBorder CornerRadius="{StaticResource PanelRadius}" Background="{DynamicResource SceneBrush}">
+            <Grid Margin="26,23">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel>
+                    <DockPanel LastChildFill="False">
+                        <Border Background="{DynamicResource SceneTile}" CornerRadius="{StaticResource ControlRadius}" Padding="11,5">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7C1;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource SceneInk}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{Binding GameName}" Style="{StaticResource SceneCaption}"/>
                             </StackPanel>
                         </Border>
-                        <StackPanel Visibility="{Binding HasRaceAlert, Converter={StaticResource BoolVisibility}}" Margin="0,24,0,0">
-                            <TextBlock Text="最近赛事提醒" Style="{StaticResource Eyebrow}"/>
-                            <TextBlock Text="{Binding LastRaceAlert}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
-                <Border Grid.Row="2" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Padding="0,16,0,16">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <Button x:Name="TalkButton" Content="{Binding TalkLabel}" Style="{StaticResource PrimaryAction}" FontSize="14" Padding="16,12"
-                                IsEnabled="{Binding CanTalk}" PreviewMouseLeftButtonDown="StartTalk" PreviewMouseLeftButtonUp="EndTalk" LostMouseCapture="LostTalkCapture"
-                                ToolTip="{Binding TalkHint}" AutomationProperties.Name="{Binding TalkHint}"/>
-                        <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding VoiceStatus}" Foreground="{DynamicResource Secondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding VoiceStatus}"/>
-                            <ProgressBar Value="{Binding AudioLevel, Mode=OneWay}" Maximum="100" Height="4" Background="{DynamicResource TrackBrush}"
-                                         Foreground="{DynamicResource Accent}" BorderThickness="0" Margin="0,8,0,0" AutomationProperties.Name="麦克风输入音量"/>
-                        </StackPanel>
-                        <Button Grid.Column="2" Content="停止播报" Command="{Binding SilenceCommand}" Style="{StaticResource Action}" VerticalAlignment="Center" Padding="10,6"/>
-                        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="松开发送 · 最长 15 秒" Style="{StaticResource Eyebrow}" Margin="0,6,0,0"/>
-                    </Grid>
-                </Border>
-                <StackPanel Grid.Row="3">
-                    <TextBlock Text="文字提问" Style="{StaticResource Eyebrow}" Margin="0,0,0,8"/>
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="无线电文本问题">
-                            <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding QueryCommand}"/></TextBox.InputBindings>
-                        </TextBox>
-                        <Button Grid.Column="1" Content="发送" Command="{Binding QueryCommand}" Style="{StaticResource Action}" Margin="8,0,0,0"/>
-                    </Grid>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding SourceLabel}" Style="{StaticResource SceneCaption}" VerticalAlignment="Center" ToolTip="{Binding SourceDescription}"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding SessionTrack}" ToolTip="{Binding SessionTrack}" TextTrimming="CharacterEllipsis" FontSize="40" FontWeight="Light"
+                               FontFamily="Segoe UI Variable Display, Microsoft YaHei UI" Foreground="{DynamicResource SceneInk}" Margin="0,20,0,5"/>
+                    <TextBlock Text="{Binding SessionCar}" TextWrapping="Wrap" FontSize="16" Foreground="{DynamicResource SceneInk}"/>
                 </StackPanel>
+                <Border Grid.Row="2" CornerRadius="{StaticResource PanelRadius}" Background="{DynamicResource SceneTile}" Padding="17,14" Margin="0,12,0,10">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource SceneMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="赛道天气" Style="{StaticResource SceneCaption}"/></StackPanel>
+                        <TextBlock Text="{Binding SessionWeather}" FontSize="16" LineHeight="25" TextWrapping="Wrap" Foreground="{DynamicResource SceneInk}" Margin="0,7,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="3" CornerRadius="{StaticResource PanelRadius}" Background="{DynamicResource SceneTile}" Padding="17,14">
+                    <StackPanel>
+                        <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding RosterStatus}" Style="{StaticResource SceneCaption}" VerticalAlignment="Center"/>
+                            <TextBlock Text="对手名单" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource SceneInk}"/></DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="144">
+                            <ItemsControl ItemsSource="{Binding Opponents}" AutomationProperties.Name="对手名单">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                    <Border Margin="0,6,7,0" Padding="8,4" CornerRadius="{StaticResource ControlRadius}" BorderBrush="{DynamicResource SceneRule}" BorderThickness="1">
+                                        <TextBlock Text="{Binding}" Foreground="{DynamicResource SceneInk}" MaxWidth="225" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
+                                    </Border>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
             </Grid>
-        </Border>
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="4,8,8,0">
-                <TextBlock Text="驾驶会话" Style="{StaticResource Eyebrow}"/>
-                <TextBlock Text="{Binding Track}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,4"/>
-                <TextBlock Text="{Binding Car}" Style="{StaticResource Hint}"/>
-                <TextBlock Text="{Binding SourceLabel}" Style="{StaticResource Eyebrow}" Margin="0,4,0,0"/>
-                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Rule}" Padding="0,16,0,0" Margin="0,24,0,0">
-                    <StackPanel><TextBlock Text="常用问法" Style="{StaticResource SectionTitle}"/>
-                        <TextBlock Text="{Binding ExampleQuestions}" LineHeight="28" Foreground="{DynamicResource Secondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </views:SurfaceBorder>
+        <views:SurfaceBorder Grid.Column="2" CornerRadius="{StaticResource PanelRadius}" Background="{DynamicResource Inset}">
+            <Grid>
+                <Border CornerRadius="{StaticResource PanelRadius}" IsHitTestVisible="False"><Border.Background>
+                    <RadialGradientBrush Center=".48,-.1" GradientOrigin=".48,-.1" RadiusX=".85" RadiusY=".6">
+                        <GradientStop Color="#45EA8563" Offset="0"/><GradientStop Color="#00EA8563" Offset="1"/>
+                    </RadialGradientBrush>
+                </Border.Background></Border>
+                <Grid Margin="19,22,19,17">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <DockPanel Margin="1,0,1,15">
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Inset}" CornerRadius="{StaticResource ControlRadius}" VerticalAlignment="Center" Padding="2">
+                            <StackPanel Orientation="Horizontal"><RadioButton x:Name="ShowCurrent" GroupName="ChannelTab" IsChecked="True" Content="通话" Style="{StaticResource RadioSegment}"/>
+                                <RadioButton x:Name="ShowLog" GroupName="ChannelTab" Content="记录" Style="{StaticResource RadioSegment}"/></StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource Accent}" Margin="0,0,9,0">
+                                <TextBlock Text="&#xE95B;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"/>
+                            </Border>
+                            <TextBlock Text="工程师" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Visibility="{Binding IsChecked, ElementName=ShowCurrent, Converter={StaticResource BoolVisibility}}">
+                        <StackPanel Margin="0,5,3,12">
+                            <Border CornerRadius="17,17,4,17" Background="{DynamicResource Selection}" HorizontalAlignment="Right" Margin="34,0,0,10" Padding="14,10">
+                                <TextBlock Text="{Binding LastQuestion}" TextWrapping="Wrap" Foreground="{DynamicResource Ink}"/>
+                            </Border>
+                            <Border Background="{DynamicResource Surface}" CornerRadius="18,18,18,4" HorizontalAlignment="Left" Margin="0,0,15,0" Padding="15">
+                                <StackPanel><TextBlock Text="{Binding Answer}" FontSize="17" LineHeight="26" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding RadioAnswerLabel}" Foreground="{DynamicResource Subtle}" FontSize="11" Margin="0,8,0,0"/></StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding LastRaceAlert}" Visibility="{Binding HasRaceAlert, Converter={StaticResource BoolVisibility}}" Style="{StaticResource Hint}" Margin="3,11,4,0"/>
+                            <TextBlock Text="快捷提问" Style="{StaticResource Eyebrow}" Margin="3,21,0,7"/>
+                            <ItemsControl ItemsSource="{Binding QuickQuestions}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                    <Button Content="{Binding}" Click="AskExample" Style="{StaticResource RadioPill}" Background="{DynamicResource Surface}"
+                                            Padding="10,4" FontSize="12" Margin="0,0,5,6" ToolTip="发送这条遥测问题"/>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding WakeHint}" Style="{StaticResource Hint}" FontSize="11" Margin="3,5,3,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Visibility="{Binding IsChecked, ElementName=ShowLog, Converter={StaticResource BoolVisibility}}">
+                        <StackPanel><TextBlock Text="{Binding RadioLog.Count, StringFormat=本次连接 · {0} 条通话}" Style="{StaticResource Eyebrow}" Margin="1,3,0,12"/>
+                            <ItemsControl ItemsSource="{Binding RadioLog}"><ItemsControl.ItemTemplate><DataTemplate>
+                                <StackPanel Margin="0,0,5,16"><TextBlock Text="{Binding Time}" FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource Subtle}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <Border Background="{DynamicResource Surface}" CornerRadius="4,15,15,15" Padding="13,10">
+                                        <TextBlock Text="{Binding Reply}" TextWrapping="Wrap" LineHeight="21"/>
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="2">
+                        <Grid Margin="2,10,2,7"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding VoiceStatus}" TextTrimming="CharacterEllipsis" ToolTip="{Binding VoiceStatus}" Style="{StaticResource Eyebrow}" Margin="0,0,8,0"/>
+                            <ProgressBar Grid.Column="1" Value="{Binding AudioLevel, Mode=OneWay}" Maximum="100" Height="3" BorderThickness="0"
+                                         Foreground="{DynamicResource Accent}" Background="{DynamicResource TrackBrush}" VerticalAlignment="Center" AutomationProperties.Name="输入电平"/>
+                        </Grid>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource RadioPill}" Padding="13,8" Background="{DynamicResource Surface}" Margin="7,0,0,0" Command="{Binding SilenceCommand}"
+                                    ToolTip="停止播报" AutomationProperties.Name="停止播报"><TextBlock Text="&#xE71A;" FontFamily="Segoe MDL2 Assets"/></Button>
+                            <Button x:Name="TalkButton" Style="{StaticResource RadioPill}" Background="{DynamicResource Accent}" Padding="12,9" IsEnabled="{Binding CanTalk}"
+                                    ToolTip="{Binding TalkHint}" AutomationProperties.Name="{Binding TalkHint}" PreviewMouseLeftButtonDown="StartTalk"
+                                    PreviewMouseLeftButtonUp="EndTalk" LostMouseCapture="LostTalkCapture">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE720;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource OnAccent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding TalkLabel}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></StackPanel>
+                            </Button>
+                        </DockPanel>
+                        <Border Background="{DynamicResource Surface}" CornerRadius="{StaticResource ControlRadius}" Padding="12,4,4,4">
+                            <DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource RadioPill}" Width="32" Height="32" Padding="0" Command="{Binding QueryCommand}" ToolTip="发送问题" AutomationProperties.Name="发送问题">
+                                    <TextBlock Text="&#xE724;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Ink}"/></Button>
+                                <TextBox Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Padding="1,3" AutomationProperties.Name="无线电文本问题">
+                                    <TextBox.Template><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Margin="2,0" VerticalAlignment="Center"/></ControlTemplate></TextBox.Template>
+                                    <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding QueryCommand}"/></TextBox.InputBindings>
+                                </TextBox>
+                            </DockPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
-                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Rule}" Padding="0,16,0,0" Margin="0,20,0,0">
-                    <StackPanel><TextBlock Text="呼叫 AI 工程师" Style="{StaticResource SectionTitle}"/>
-                        <TextBlock Text="{Binding WakeHint}" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
-                        <TextBlock Text="普通车况问题由本地遥测直接回答" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                </Grid>
+            </Grid>
+        </views:SurfaceBorder>
     </Grid>
 </UserControl>
